@@ -137,6 +137,10 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
             Route::put('settings/categories/{category}', [VisitorManagementController::class, 'updateCategory'])->whereNumber('category')->name('settings.categories.update');
             Route::post('settings/purposes', [VisitorManagementController::class, 'storePurpose'])->name('settings.purposes.store');
             Route::put('settings/purposes/{purpose}', [VisitorManagementController::class, 'updatePurpose'])->whereNumber('purpose')->name('settings.purposes.update');
+            Route::put('settings/school-visit-pics/{branch}', [VisitorManagementController::class, 'updateSchoolVisitPic'])
+                ->whereNumber('branch')->name('settings.school-visit-pics.update');
+            Route::delete('settings/school-visit-pics/{branch}', [VisitorManagementController::class, 'deleteSchoolVisitPic'])
+                ->whereNumber('branch')->name('settings.school-visit-pics.delete');
         });
         Route::get('clockin', [AttendanceLogController::class, 'clockin']);
                 Route::get('recruitment/job-openings', [JobOpeningController::class, 'index'])

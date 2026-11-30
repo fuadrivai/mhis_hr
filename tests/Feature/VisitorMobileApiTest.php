@@ -91,6 +91,7 @@ class VisitorMobileApiTest extends TestCase
             '2026_11_17_000002_add_invitation_link_to_visitor_visits.php',
             '2026_11_17_000003_make_visitor_registered_by_nullable.php',
             '2026_11_17_000004_add_visitor_walk_in_group_id.php',
+            '2026_11_26_000001_create_visitor_school_visit_assignments_table.php',
         ] as $migration) {
             (require database_path('migrations' . DIRECTORY_SEPARATOR . $migration))->up();
         }
@@ -798,6 +799,59 @@ class VisitorMobileApiTest extends TestCase
         } finally {
             \Illuminate\Support\Carbon::setTestNow();
         }
+    }
+
+    public function test_admin_can_manage_branch_school_visit_pic_assignments(): void
+    {
+        DB::table('roles')->insert(['id' => 1, 'name' => 'admin']);
+        DB::table('role_user')->insert(['role_id' => 1, 'user_id' => 1]);
+        DB::table('employments')->insert([
+            'id' => 2,
+            'branch_id' => 2,
+            'organization_id' => 1,
+            'job_level_id' => 1,
+            'job_position_id' => 1,
+        ]);
+        DB::table('employees')->insert([
+            'id' => 4,
+            'user_id' => 2,
+            'employment_id' => 2,
+            'personal_id' => 2,
+            'is_active' => true,
+        ]);
+
+        $admin = User::findOrFail(1);
+        $this->actingAs($admin)->put(route('visitor.settings.school-visit-pics.update', 1), [
+            'primary_employee_id' => 2,
+            'backup_employee_id' => 3,
+        ])->assertRedirect();
+        $this->assertDatabaseHas('visitor_school_visit_assignments', [
+            'branch_id' => 1,
+            'primary_employee_id' => 2,
+            'backup_employee_id' => 3,
+        ]);
+
+        $this->from(route('visitor.settings'))
+            ->put(route('visitor.settings.school-visit-pics.update', 1), [
+                'primary_employee_id' => 2,
+                'backup_employee_id' => 2,
+            ])
+            ->assertSessionHasErrors('backup_employee_id');
+
+        $this->from(route('visitor.settings'))
+            ->put(route('visitor.settings.school-visit-pics.update', 1), [
+                'primary_employee_id' => 4,
+            ])
+            ->assertSessionHasErrors('primary_employee_id');
+
+        $this->actingAs(User::findOrFail(2))
+            ->get(route('visitor.settings'))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->delete(route('visitor.settings.school-visit-pics.delete', 1))
+            ->assertRedirect();
+        $this->assertDatabaseMissing('visitor_school_visit_assignments', ['branch_id' => 1]);
     }
 
     public function test_creator_can_cancel_only_allowed_status_and_history_includes_it(): void

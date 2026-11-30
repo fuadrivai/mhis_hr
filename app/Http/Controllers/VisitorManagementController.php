@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\VisitorApproval;
 use App\Models\VisitorCategory;
 use App\Models\VisitorPurpose;
+use App\Models\VisitorSchoolVisitAssignment;
 use App\Models\VisitorVisit;
 use App\Models\VisitorVisitLog;
 use App\Services\VisitorManagementService;
@@ -522,11 +523,78 @@ class VisitorManagementController extends Controller
     {
         abort_unless($this->isAdministrator(), 403);
 
+        $branches = Branch::where('is_active', true)->orderBy('name')->get();
+        $schoolVisitAssignments = VisitorSchoolVisitAssignment::with([
+            'primaryEmployee.personal',
+            'primaryEmployee.user',
+            'backupEmployee.personal',
+            'backupEmployee.user',
+        ])->whereIn('branch_id', $branches->pluck('id'))->get()->keyBy('branch_id');
+        $schoolVisitEmployees = Employee::query()
+            ->where('is_active', true)
+            ->whereNotNull('user_id')
+            ->whereHas('employment', fn (Builder $query) => $query->whereIn('branch_id', $branches->pluck('id')))
+            ->with(['user', 'personal', 'employment.job_level', 'employment.job_position', 'employment.organization'])
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (Employee $employee) => $employee->employment?->branch_id);
+
         return view('visitor.settings', [
             'title' => 'Visitor Settings',
             'categories' => VisitorCategory::withCount('visits')->orderBy('name')->get(),
             'purposes' => VisitorPurpose::withCount('visits')->orderBy('name')->get(),
+            'schoolVisitBranches' => $branches,
+            'schoolVisitEmployees' => $schoolVisitEmployees,
+            'schoolVisitAssignments' => $schoolVisitAssignments,
         ]);
+    }
+
+    public function updateSchoolVisitPic(Request $request, Branch $branch)
+    {
+        abort_unless($this->isAdministrator(), 403);
+        abort_unless($branch->is_active, 404);
+
+        $data = $request->validate([
+            'primary_employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'backup_employee_id' => ['nullable', 'integer', 'different:primary_employee_id', 'exists:employees,id'],
+        ]);
+
+        foreach (['primary_employee_id', 'backup_employee_id'] as $field) {
+            if (empty($data[$field])) {
+                continue;
+            }
+
+            $isEligible = Employee::query()
+                ->whereKey($data[$field])
+                ->where('is_active', true)
+                ->whereNotNull('user_id')
+                ->whereHas('employment', fn (Builder $query) => $query->where('branch_id', $branch->id))
+                ->exists();
+            if (!$isEligible) {
+                return back()->withErrors([
+                    $field => 'Select an active employee with an account assigned to this branch.',
+                ])->withInput();
+            }
+        }
+
+        VisitorSchoolVisitAssignment::updateOrCreate(
+            ['branch_id' => $branch->id],
+            [
+                'primary_employee_id' => $data['primary_employee_id'],
+                'backup_employee_id' => $data['backup_employee_id'] ?? null,
+            ]
+        );
+
+        return back()->with('success', 'School Visit PIC assignment saved for ' . $branch->name . '.');
+    }
+
+    public function deleteSchoolVisitPic(Branch $branch)
+    {
+        abort_unless($this->isAdministrator(), 403);
+
+        VisitorSchoolVisitAssignment::where('branch_id', $branch->id)->delete();
+
+        return back()->with('success', 'School Visit PIC assignment removed for ' . $branch->name . '.');
     }
 
     public function storeCategory(Request $request)

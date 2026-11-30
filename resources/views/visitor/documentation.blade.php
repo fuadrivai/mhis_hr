@@ -794,7 +794,7 @@
                         </article>
                         <article class="visitor-docs-mini-card">
                             <h3>Administrators</h3>
-                            <p>Access all branches, manage visitor categories and purposes, and handle check-out corrections.</p>
+                            <p>Access all branches, manage visitor categories and purposes, set a primary and optional backup School Visit PIC per branch, and handle check-out corrections.</p>
                         </article>
                     </div>
                     <div class="visitor-docs-note">
