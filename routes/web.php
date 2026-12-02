@@ -55,6 +55,9 @@ use App\Http\Controllers\RoleController;
 use App\Http\Controllers\WhatsappSettingController;
 use App\Http\Controllers\WhatsappChatController;
 use App\Http\Controllers\VisitorManagementController;
+use App\Http\Controllers\SafePublicController;
+use App\Http\Controllers\SafeCaseController;
+use App\Http\Controllers\SafeSettingController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -102,6 +105,32 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
     Route::get('visitor/qr/{token}', [VisitorManagementController::class, 'publicQrCode'])
         ->middleware('throttle:30,1')
         ->name('visitor.public-qr');
+
+    Route::prefix('safe')->name('safe.public.')->group(function () {
+        Route::get('r/{token}', [SafePublicController::class, 'showByToken'])
+            ->middleware('throttle:60,1')
+            ->name('qr-report');
+        Route::post('r/{token}', [SafePublicController::class, 'storeByToken'])
+            ->middleware('throttle:15,1')
+            ->name('qr-report.store');
+        Route::get('report', [SafePublicController::class, 'showGeneralForm'])
+            ->middleware('throttle:60,1')
+            ->name('report');
+        Route::post('report', [SafePublicController::class, 'storeGeneral'])
+            ->middleware('throttle:15,1')
+            ->name('report.store');
+        Route::get('submitted', [SafePublicController::class, 'submitted'])
+            ->name('submitted');
+        Route::get('track', [SafePublicController::class, 'trackForm'])
+            ->middleware('throttle:60,1')
+            ->name('track');
+        Route::post('track', [SafePublicController::class, 'trackLookup'])
+            ->middleware('throttle:20,1')
+            ->name('track.lookup');
+        Route::post('track/reply', [SafePublicController::class, 'trackReply'])
+            ->middleware('throttle:20,1')
+            ->name('track.reply');
+    });
 
 
     Route::group(['middleware' => 'auth'], function () {
@@ -653,6 +682,33 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
         
         Route::resource('signature', SignatureController::class);
         Route::resource('internal-document', InternalDocumentController::class);
+
+        Route::prefix('safe')->name('safe.')->group(function () {
+            Route::get('dashboard', [SafeCaseController::class, 'dashboard'])->name('dashboard');
+            Route::get('cases', [SafeCaseController::class, 'index'])->name('cases.index');
+            Route::get('cases/{report}', [SafeCaseController::class, 'show'])->whereNumber('report')->name('cases.show');
+            Route::post('cases/{report}/acknowledge', [SafeCaseController::class, 'acknowledge'])->whereNumber('report')->name('cases.acknowledge');
+            Route::post('cases/{report}/classify', [SafeCaseController::class, 'classify'])->whereNumber('report')->name('cases.classify');
+            Route::post('cases/{report}/bap', [SafeCaseController::class, 'storeBap'])->whereNumber('report')->name('cases.bap.store');
+            Route::get('cases/{report}/bap/{bap}/print', [SafeCaseController::class, 'printBap'])->whereNumber('report')->whereNumber('bap')->name('cases.bap.print');
+            Route::get('cases/{report}/print', [SafeCaseController::class, 'printReport'])->whereNumber('report')->name('cases.print');
+            Route::post('cases/{report}/decide', [SafeCaseController::class, 'decide'])->whereNumber('report')->name('cases.decide');
+            Route::post('cases/{report}/stage-log', [SafeCaseController::class, 'updateStageLog'])->whereNumber('report')->name('cases.stage-log');
+            Route::post('cases/{report}/reply', [SafeCaseController::class, 'reply'])->whereNumber('report')->name('cases.reply');
+            Route::get('cases/{report}/evidences/{evidence}/download', [SafeCaseController::class, 'downloadEvidence'])->whereNumber('report')->whereNumber('evidence')->name('cases.evidences.download');
+
+            Route::prefix('settings')->name('settings.')->group(function () {
+                Route::get('/', [SafeSettingController::class, 'index'])->name('index');
+                Route::post('pics', [SafeSettingController::class, 'storePic'])->name('pics.store');
+                Route::put('pics/{pic}', [SafeSettingController::class, 'updatePic'])->whereNumber('pic')->name('pics.update');
+                Route::delete('pics/{pic}', [SafeSettingController::class, 'destroyPic'])->whereNumber('pic')->name('pics.destroy');
+                Route::post('qr', [SafeSettingController::class, 'storeQrChannel'])->name('qr.store');
+                Route::post('qr/{qrChannel}/toggle', [SafeSettingController::class, 'toggleQrChannel'])->whereNumber('qrChannel')->name('qr.toggle');
+                Route::post('qr/{qrChannel}/regenerate', [SafeSettingController::class, 'regenerateQrToken'])->whereNumber('qrChannel')->name('qr.regenerate');
+                Route::get('qr/{qrChannel}/print', [SafeSettingController::class, 'printPoster'])->whereNumber('qrChannel')->name('qr.print');
+                Route::post('divisions', [SafeSettingController::class, 'updateDivisions'])->name('divisions.update');
+            });
+        });
     });
     
     Route::get('storage/{path}', function ($path) {

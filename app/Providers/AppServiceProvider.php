@@ -36,6 +36,8 @@ use App\Services\Implement\RecruitmentOnboardingImplement;
 use App\Services\Implement\RecruitmentReportImplement;
 use App\Services\Implement\VisitorManagementImplement;
 use App\Services\VisitorManagementService;
+use App\Services\Implement\SafeReportingImplement;
+use App\Services\SafeReportingService;
 use App\Services\Recruitment\Ai\CvTextExtractor;
 use App\Services\Recruitment\Ai\AiMatchingProvider;
 use App\Services\Recruitment\Ai\CvMatchingService;
@@ -83,6 +85,7 @@ class AppServiceProvider extends ServiceProvider
         RecruitmentReportService::class => RecruitmentReportImplement::class,
         VisitorManagementService::class => VisitorManagementImplement::class,
         HourlyTimeOffBalanceService::class => HourlyTimeOffBalanceImplement::class,
+        SafeReportingService::class => SafeReportingImplement::class,
     ];
 
     public function register()
