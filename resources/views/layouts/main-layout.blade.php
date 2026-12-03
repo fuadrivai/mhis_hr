@@ -73,6 +73,8 @@
                                 $visitorEmployee = auth()->user()->employee;
                                 $canUseVisitorDesk = $isAdmin || auth()->user()->hasRole('security') || auth()->user()->hasRole('ga') || auth()->user()->hasRole('hrd') || (bool) $visitorEmployee?->is_hrd;
                                 $canManageVisitors = $isAdmin || auth()->user()->hasRole('ga') || auth()->user()->hasRole('hrd') || auth()->user()->hasRole('visitor-manager') || (bool) $visitorEmployee?->is_hrd;
+                                $canAccessSafe = auth()->user()->canAccessSafeModule();
+                                $canAccessSafeSettings = auth()->user()->canAccessSafeSettings();
                                 ?>
 
                                 <li class="{{ Request::is('visitor*') ? 'active' : '' }}">
@@ -132,6 +134,27 @@
                                         @endif
                                     </ul>
                                 </li>
+
+                                @if ($canAccessSafe)
+                                    <li class="{{ Request::is('safe*') ? 'active' : '' }}">
+                                        <a><i class="fa fa-shield"></i> MHIS S.A.F.E. <span
+                                                class="fa fa-chevron-down"></span></a>
+                                        <ul class="nav child_menu"
+                                            style="display: {{ Request::is('safe*') ? 'block' : 'none' }}">
+                                            <li class="{{ request()->routeIs('safe.dashboard') ? 'current-page' : '' }}">
+                                                <a href="{{ route('safe.dashboard') }}">Dashboard</a>
+                                            </li>
+                                            <li class="{{ request()->routeIs('safe.cases.*') ? 'current-page' : '' }}">
+                                                <a href="{{ route('safe.cases.index') }}">Case Inbox</a>
+                                            </li>
+                                            @if ($canAccessSafeSettings)
+                                                <li class="{{ request()->routeIs('safe.settings.*') ? 'current-page' : '' }}">
+                                                    <a href="{{ route('safe.settings.index') }}">PIC &amp; QR Settings</a>
+                                                </li>
+                                            @endif
+                                        </ul>
+                                    </li>
+                                @endif
 
                                 @if ($isWhatsappChatter)
                                     <li class={{ Request::is('whatsapp/chat*') ? 'current-page' : '' }}>

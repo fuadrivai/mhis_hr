@@ -124,6 +124,57 @@ class User extends Authenticatable implements JWTSubject
         return $this->roles()->where('name', $role)->exists();
     }
 
+    public function safeDivisionPics()
+    {
+        return $this->hasMany(SafeDivisionPic::class, 'user_id');
+    }
+
+    public function isSafeAdministrator(): bool
+    {
+        return $this->hasRole('admin')
+            || $this->roles()->where('roles.id', 1)->exists()
+            || $this->hasRole('safe-admin')
+            || $this->hasRole('secretariat');
+    }
+
+    public function isSafeEscalationPic(): bool
+    {
+        return $this->safeDivisionPics()
+            ->where('is_active', true)
+            ->where('role_type', SafeDivisionPic::ROLE_ESCALATION)
+            ->exists();
+    }
+
+    public function isSafePic(): bool
+    {
+        return $this->safeDivisionPics()
+            ->where('is_active', true)
+            ->exists();
+    }
+
+    public function isSafeMainPic(): bool
+    {
+        return $this->safeDivisionPics()
+            ->where('is_active', true)
+            ->where('role_type', SafeDivisionPic::ROLE_MAIN_PIC)
+            ->exists();
+    }
+
+    public function canAccessSafeModule(): bool
+    {
+        return $this->isSafeAdministrator() || $this->isSafePic();
+    }
+
+    public function canAccessSafeSettings(): bool
+    {
+        return $this->canAccessSafeModule();
+    }
+
+    public function canManageSafePics(): bool
+    {
+        return $this->isSafeAdministrator() || $this->isSafeMainPic();
+    }
+
     public function attendances()
     {
         return $this->hasMany(Attendance::class);
