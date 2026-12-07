@@ -58,6 +58,7 @@ use App\Http\Controllers\VisitorManagementController;
 use App\Http\Controllers\SafePublicController;
 use App\Http\Controllers\SafeCaseController;
 use App\Http\Controllers\SafeSettingController;
+use App\Http\Controllers\ServiceDeskController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -130,6 +131,16 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
         Route::post('track/reply', [SafePublicController::class, 'trackReply'])
             ->middleware('throttle:20,1')
             ->name('track.reply');
+    });
+
+    Route::prefix('service-desk/parent')->name('service-desk.parent.')->group(function () {
+        Route::get('/', [ServiceDeskController::class, 'parentForm'])->middleware('throttle:30,1')->name('form');
+        Route::post('/', [ServiceDeskController::class, 'parentStore'])->middleware('throttle:5,1')->name('store');
+        Route::get('submitted/{token}', [ServiceDeskController::class, 'parentSubmitted'])->middleware('throttle:30,1')->name('submitted');
+        Route::get('track', [ServiceDeskController::class, 'parentTrackForm'])->middleware('throttle:30,1')->name('track-form');
+        Route::post('track', [ServiceDeskController::class, 'parentTrack'])->middleware('throttle:10,1')->name('track.lookup');
+        Route::get('track/{token}', [ServiceDeskController::class, 'parentTrackShow'])->middleware('throttle:30,1')->name('track');
+        Route::post('track/{token}/comments', [ServiceDeskController::class, 'parentComment'])->middleware('throttle:10,1')->name('comments.store');
     });
 
 
@@ -712,6 +723,28 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
                 Route::get('qr/{qrChannel}/print', [SafeSettingController::class, 'printPoster'])->whereNumber('qrChannel')->name('qr.print');
                 Route::post('divisions', [SafeSettingController::class, 'updateDivisions'])->name('divisions.update');
             });
+        });
+        Route::prefix('service-desk')->name('service-desk.')->group(function () {
+            Route::get('/', [ServiceDeskController::class, 'index'])->name('index');
+            Route::get('settings', [ServiceDeskController::class, 'settings'])->name('settings');
+            Route::post('settings/departments', [ServiceDeskController::class, 'storeDepartment'])->name('settings.departments.store');
+            Route::post('settings/departments/{department}/members', [ServiceDeskController::class, 'saveDepartmentMembers'])->whereNumber('department')->name('settings.members.store');
+            Route::post('settings/categories', [ServiceDeskController::class, 'storeCategory'])->name('settings.categories.store');
+            Route::put('settings/categories/{category}', [ServiceDeskController::class, 'updateCategory'])->whereNumber('category')->name('settings.categories.update');
+            Route::post('settings/routing', [ServiceDeskController::class, 'storeRoutingRule'])->name('settings.routing.store');
+            Route::delete('settings/routing/{rule}', [ServiceDeskController::class, 'deleteRoutingRule'])->whereNumber('rule')->name('settings.routing.destroy');
+            Route::get('requests/create', [ServiceDeskController::class, 'create'])->name('requests.create');
+            Route::post('requests', [ServiceDeskController::class, 'store'])->name('requests.store');
+            Route::get('requests/{serviceRequest}', [ServiceDeskController::class, 'show'])->whereNumber('serviceRequest')->name('requests.show');
+            Route::get('requests/{serviceRequest}/attachments/{attachment}', [ServiceDeskController::class, 'downloadAttachment'])
+                ->whereNumber('serviceRequest')
+                ->whereNumber('attachment')
+                ->name('requests.attachments.show');
+            Route::get('inbox', [ServiceDeskController::class, 'inbox'])->name('inbox');
+            Route::post('requests/{serviceRequest}/status', [ServiceDeskController::class, 'updateStatus'])->whereNumber('serviceRequest')->name('requests.status');
+            Route::post('requests/{serviceRequest}/transfer', [ServiceDeskController::class, 'transfer'])->whereNumber('serviceRequest')->name('requests.transfer');
+            Route::post('requests/{serviceRequest}/priority', [ServiceDeskController::class, 'verifyPriority'])->whereNumber('serviceRequest')->name('requests.priority');
+            Route::post('requests/{serviceRequest}/comments', [ServiceDeskController::class, 'comment'])->whereNumber('serviceRequest')->name('requests.comments.store');
         });
     });
     

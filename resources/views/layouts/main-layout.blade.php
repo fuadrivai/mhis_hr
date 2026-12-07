@@ -77,6 +77,33 @@
                                 $canAccessSafeSettings = auth()->user()->canAccessSafeSettings();
                                 ?>
 
+                                <li class="{{ Request::is('service-desk*') ? 'active' : '' }}">
+                                    <a><i class="fa fa-life-ring"></i> Service Desk <span
+                                            class="fa fa-chevron-down"></span></a>
+                                    <ul class="nav child_menu"
+                                        style="display: {{ Request::is('service-desk*') ? 'block' : 'none' }}">
+                                        <li class="{{ request()->routeIs('service-desk.requests.create') ? 'current-page' : '' }}">
+                                            <a href="{{ route('service-desk.requests.create') }}">Buat Request</a>
+                                        </li>
+                                        <li class="{{ request()->routeIs('service-desk.index') || request()->routeIs('service-desk.requests.show') ? 'current-page' : '' }}">
+                                            <a href="{{ route('service-desk.index') }}">Request Saya</a>
+                                        </li>
+                                        @if (auth()->user()->canAccessServiceDeskInbox())
+                                            <li class="{{ request()->routeIs('service-desk.inbox') ? 'current-page' : '' }}">
+                                                <a href="{{ route('service-desk.inbox') }}">Antrean Petugas</a>
+                                            </li>
+                                        @endif
+                                        @if (auth()->user()->hasRole('admin') || auth()->user()->roles->contains('id', 1))
+                                            <li class="{{ request()->routeIs('service-desk.settings*') ? 'current-page' : '' }}">
+                                                <a href="{{ route('service-desk.settings') }}">Pengaturan</a>
+                                            </li>
+                                        @endif
+                                        <li>
+                                            <a href="{{ route('service-desk.parent.form') }}" target="_blank" rel="noopener">Form Orang Tua</a>
+                                        </li>
+                                    </ul>
+                                </li>
+
                                 <li class="{{ Request::is('visitor*') ? 'active' : '' }}">
                                     <a><i class="fa fa-users"></i> Visitor Management <span
                                             class="fa fa-chevron-down"></span></a>

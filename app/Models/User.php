@@ -170,6 +170,16 @@ class User extends Authenticatable implements JWTSubject
         return $this->canAccessSafeModule();
     }
 
+    public function canAccessServiceDeskInbox(): bool
+    {
+        return $this->hasRole('admin')
+            || $this->roles()->where('roles.id', 1)->exists()
+            || \App\Models\ServiceDepartmentMember::query()
+                ->where('user_id', $this->id)
+                ->where('is_active', true)
+                ->exists();
+    }
+
     public function canManageSafePics(): bool
     {
         return $this->isSafeAdministrator() || $this->isSafeMainPic();

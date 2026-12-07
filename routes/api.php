@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\PushNotificationApiController;
 use App\Http\Controllers\Api\ReligionApiController;
 use App\Http\Controllers\Api\TimeOffApiController;
 use App\Http\Controllers\Api\VisitorInvitationApiController;
+use App\Http\Controllers\Api\ServiceDeskApiController;
 use App\Http\Controllers\VisitorInvitationLinkController;
 use App\Http\Middleware\ResolveVisitorApiUser;
 use Illuminate\Support\Facades\Route;
@@ -56,6 +57,14 @@ Route::name('api.')->group(function () {
     Route::post('ga/employee/face', [EmployeeApiController::class, 'registerFace']);
 
     Route::get('action/time/request',[ApprovalRequestApiController::class, 'nonAuthAction'])->middleware('signed')->name('time.request.email-action');
+
+    Route::prefix('service-desk/public')->name('service-desk.public.')->group(function () {
+        Route::get('categories', [ServiceDeskApiController::class, 'publicCategories'])->middleware('throttle:60,1');
+        Route::get('branches', [ServiceDeskApiController::class, 'publicBranches'])->middleware('throttle:60,1');
+        Route::post('requests', [ServiceDeskApiController::class, 'publicStore'])->middleware('throttle:5,1');
+        Route::get('requests/{token}', [ServiceDeskApiController::class, 'publicTrack'])->middleware('throttle:30,1');
+        Route::post('requests/{token}/comments', [ServiceDeskApiController::class, 'publicComment'])->middleware('throttle:10,1');
+    });
 
     Route::group(['middleware' => 'auth_login'], function () {
         Route::post('refresh', [AuthController::class, 'refresh']);
@@ -107,6 +116,24 @@ Route::name('api.')->group(function () {
             Route::get('all', [AttendanceApiController::class, 'attendance'])->name('attendance');
             Route::get('cutoff', [AttendanceApiController::class, 'getCutoffDate'])->name('cutoff-date');
             Route::resource('/', AttendanceApiController::class)->parameters(['' => 'attendance']);
+        });
+
+        Route::prefix('service-desk')->name('service-desk.')->group(function () {
+            Route::get('categories', [ServiceDeskApiController::class, 'categories'])->name('categories');
+            Route::get('requests', [ServiceDeskApiController::class, 'index'])->name('requests.index');
+            Route::post('requests', [ServiceDeskApiController::class, 'store'])->name('requests.store');
+            Route::get('inbox', [ServiceDeskApiController::class, 'inbox'])->name('inbox');
+            Route::get('departments', [ServiceDeskApiController::class, 'departments'])->name('departments');
+            Route::get('departments/{department}/members', [ServiceDeskApiController::class, 'departmentMembers'])->whereNumber('department')->name('departments.members');
+            Route::get('requests/{serviceRequest}', [ServiceDeskApiController::class, 'show'])->whereNumber('serviceRequest')->name('requests.show');
+            Route::get('requests/{serviceRequest}/attachments/{attachment}', [ServiceDeskApiController::class, 'attachment'])
+                ->whereNumber('serviceRequest')
+                ->whereNumber('attachment')
+                ->name('requests.attachments.show');
+            Route::post('requests/{serviceRequest}/status', [ServiceDeskApiController::class, 'status'])->whereNumber('serviceRequest')->name('requests.status');
+            Route::post('requests/{serviceRequest}/priority', [ServiceDeskApiController::class, 'priority'])->whereNumber('serviceRequest')->name('requests.priority');
+            Route::post('requests/{serviceRequest}/transfer', [ServiceDeskApiController::class, 'transfer'])->whereNumber('serviceRequest')->name('requests.transfer');
+            Route::post('requests/{serviceRequest}/comments', [ServiceDeskApiController::class, 'comment'])->whereNumber('serviceRequest')->name('requests.comments.store');
         });
 
         Route::get('absent/filter', [LiveAbsentApiController::class, 'filterByUser']);

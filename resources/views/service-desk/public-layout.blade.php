@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#153f8e">
+    <title>@yield('title', 'Service Desk | MHIS HUB')</title>
+    <style>
+        *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 95% 0,#e5efff 0,transparent 34%),linear-gradient(180deg,#f5f8fc,#fff);color:#172b4d;font-family:"Segoe UI",Arial,sans-serif;line-height:1.55}.sd-public-wrap{width:min(100% - 28px,760px);margin:28px auto 55px}.sd-public-brand{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.sd-public-brand a{color:#234f91;text-decoration:none;font-weight:800}.sd-public-card{background:white;border:1px solid #e1e9f2;border-radius:20px;box-shadow:0 12px 35px rgba(31,56,88,.08);overflow:hidden}.sd-public-hero{padding:26px 30px;background:linear-gradient(120deg,#153f8e,#2775df);color:white}.sd-public-hero h1{font-size:25px;line-height:1.25;margin:0 0 6px}.sd-public-hero p{margin:0;color:#e5efff}.sd-public-body{padding:26px 30px}.sd-public-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.sd-public-field{margin-bottom:16px}.sd-public-field.full{grid-column:1/-1}.sd-public-field label{display:block;font-size:13px;font-weight:800;margin-bottom:6px}.sd-public-field input,.sd-public-field select,.sd-public-field textarea{width:100%;border:1px solid #dce4ef;border-radius:10px;padding:11px 12px;font:inherit;color:#172b4d;background:#fff}.sd-public-field textarea{min-height:130px;resize:vertical}.sd-public-field input:focus,.sd-public-field select:focus,.sd-public-field textarea:focus{outline:none;border-color:#6a9df4;box-shadow:0 0 0 3px rgba(36,99,235,.1)}.sd-public-btn{display:inline-flex;justify-content:center;align-items:center;border:0;border-radius:10px;padding:12px 18px;background:#2463eb;color:#fff;text-decoration:none;font-weight:800;cursor:pointer}.sd-public-btn:hover{background:#174fc5;color:white}.sd-public-note{padding:13px 15px;border:1px solid #e2ebf8;background:#f4f8ff;border-radius:12px;color:#52637a;font-size:13px;margin-bottom:18px}.sd-public-alert{padding:12px 15px;border-radius:10px;background:#fff1f0;color:#a52a2a;margin-bottom:16px}.sd-public-alert.success{background:#e8f7ef;color:#246e4d}.sd-public-ticket{padding:14px;background:#f4f8ff;border:1px solid #e2ebf8;border-radius:12px;font-size:18px;font-weight:900;color:#2457b7;letter-spacing:.03em}.sd-public-status{display:inline-flex;padding:6px 11px;border-radius:99px;background:#edf3ff;color:#315d9f;font-size:12px;font-weight:800;text-transform:capitalize}.sd-public-message{border:1px solid #e2e8f0;border-radius:12px;padding:13px 15px;margin-top:12px}.sd-public-message p{white-space:pre-wrap;margin:8px 0}.sd-public-history{border-left:2px solid #dbe7f8;margin:18px 0 0 7px;padding-left:17px}.sd-public-history-item{padding:0 0 13px}.sd-public-history-item:before{content:"";display:inline-block;width:8px;height:8px;margin-left:-22px;margin-right:12px;background:#4a82dc;border:1px solid white;border-radius:50%;box-shadow:0 0 0 1px #4a82dc}.sd-public-footer{text-align:center;color:#718096;font-size:12px;margin-top:18px}.sd-public-link{color:#2457b7;font-weight:700}@media(max-width:600px){.sd-public-wrap{margin:14px auto 30px}.sd-public-hero{padding:21px}.sd-public-hero h1{font-size:21px}.sd-public-body{padding:20px}.sd-public-grid{grid-template-columns:1fr}.sd-public-field.full{grid-column:auto}.sd-public-brand{align-items:flex-start;flex-direction:column}}
+    </style>
+</head>
+<body>
+    <main class="sd-public-wrap">
+        <div class="sd-public-brand"><a href="{{ route('service-desk.parent.form') }}">MHIS HUB <span style="color:#65758b;font-weight:500">/ Service Desk</span></a><a href="{{ route('service-desk.parent.track-form') }}" class="sd-public-link">Lacak request</a></div>
+        <section class="sd-public-card">@yield('content')</section>
+        <div class="sd-public-footer">MHIS HUB · Service Desk</div>
+    </main>
+</body>
+</html>
