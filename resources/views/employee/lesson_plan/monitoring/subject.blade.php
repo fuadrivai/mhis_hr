@@ -93,7 +93,11 @@
                                                         @foreach($detail['submissions'] as $sub)
                                                             <tr>
                                                                 <td class="align-middle">
-                                                                    <a href="{{ $sub->file_link }}" target="_blank"><i class="fa fa-file-pdf-o"></i> Week {{ $sub->week_number }}</a>
+                                                                    @if($sub->is_no_lesson || empty($sub->file_link))
+                                                                        <span class="text-muted"><i class="fa fa-calendar-times-o"></i> Week {{ $sub->week_number }} (No Lesson)</span>
+                                                                    @else
+                                                                        <a href="{{ $sub->file_link }}" target="_blank"><i class="fa fa-file-pdf-o"></i> Week {{ $sub->week_number }}</a>
+                                                                    @endif
                                                                 </td>
                                                                 <td class="align-middle">
                                                                     <span class="label {{ $sub->status == 'approved' ? 'label-success' : ($sub->status == 'need_revision' ? 'label-warning' : 'label-primary') }}">{{ ucfirst(str_replace('_', ' ', $sub->status)) }}</span>
