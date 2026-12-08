@@ -102,6 +102,8 @@ class ServiceDeskPhase1Test extends TestCase
         $migration->up();
         $attachmentMigration = require database_path('migrations/2026_12_07_000002_create_service_request_attachments_table.php');
         $attachmentMigration->up();
+        $assigneesMigration = require database_path('migrations/2026_12_08_000002_create_service_request_assignees_table.php');
+        $assigneesMigration->up();
     }
 
     protected function tearDown(): void
@@ -267,6 +269,30 @@ class ServiceDeskPhase1Test extends TestCase
         $this->assertSame('Service Desk - Buat Request', $view->getData()['title']);
     }
 
+    public function test_request_details_use_select2_for_pic_selector(): void
+    {
+        $admin = User::create(['name' => 'PIC Select Admin', 'email' => 'pic-select-admin@example.test']);
+        $adminRoleId = DB::table('roles')->insertGetId(['name' => 'admin']);
+        $admin->roles()->attach($adminRoleId);
+        $category = ServiceCategory::where('name', 'IT & System')->firstOrFail();
+        $requester = User::create(['name' => 'PIC Select Requester', 'email' => 'pic-select-requester@example.test']);
+        Employee::create(['user_id' => $requester->id, 'is_active' => true]);
+        $serviceRequest = app(ServiceDeskService::class)->createEmployeeRequest($requester, [
+            'service_category_id' => $category->id,
+            'subject' => 'PIC selector test',
+            'description' => 'Test the PIC selector on the request detail page.',
+            'requested_priority' => 'medium',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('service-desk.requests.show', $serviceRequest))
+            ->assertOk()
+            ->assertSee('class="form-control sd-pic-select"', false)
+            ->assertSee('id="assigned_user_ids"', false)
+            ->assertSee('name="assigned_user_ids[]" multiple="multiple"', false)
+            ->assertSee('data-placeholder="Cari nama PIC"', false);
+    }
+
     public function test_service_desk_settings_uses_searchable_multi_select_for_department_members(): void
     {
         $admin = User::create(['name' => 'Settings Admin', 'email' => 'settings-admin@example.test']);
@@ -283,13 +309,99 @@ class ServiceDeskPhase1Test extends TestCase
         Employee::create(['user_id' => $employeeUser->id, 'employment_id' => $employmentId, 'is_active' => true]);
         $department = \App\Models\ServiceDepartment::where('code', 'GENERAL')->firstOrFail();
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->get(route('service-desk.settings'))
             ->assertOk()
             ->assertSee('class="form-control sd-member-select"', false)
             ->assertSee('multiple="multiple"', false)
+            ->assertSee('Departemen dan petugas')
+            ->assertSee('<th>Departemen</th>', false)
+            ->assertSee('Tambah departemen dan petugas')
+            ->assertSee('id="add-service-category"', false)
+            ->assertSee('id="service-category-modal"', false)
+            ->assertSee('<th>Aturan routing khusus</th>', false)
+            ->assertSee('Semua petugas dalam departemen memiliki akses yang sama')
+            ->assertDontSee('Supervisor')
             ->assertSee('Agus - Secondary - MHIS Bangka')
             ->assertDontSee('searchable@example.test');
+
+        $previousLibxmlErrorSetting = libxml_use_internal_errors(true);
+        $document = new \DOMDocument();
+        $document->loadHTML($response->getContent());
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousLibxmlErrorSetting);
+        $xpath = new \DOMXPath($document);
+
+        $this->assertSame(
+            0,
+            $xpath->query('//*[@id="service-routing-modal"]/ancestor::*[@id="service-category-modal"]')->length
+        );
+    }
+
+    public function test_category_modal_creates_category_and_optional_branch_routing_together(): void
+    {
+        $admin = User::create(['name' => 'Category Admin', 'email' => 'category-admin@example.test']);
+        $adminRoleId = DB::table('roles')->insertGetId(['name' => 'admin']);
+        $admin->roles()->attach($adminRoleId);
+
+        $department = ServiceDepartment::create([
+            'name' => 'Parent Support',
+            'code' => 'PARENT',
+            'is_active' => true,
+        ]);
+        $branchId = DB::table('branches')->insertGetId(['name' => 'MHIS Bangka', 'is_active' => true]);
+        $organizationId = DB::table('organizations')->insertGetId(['name' => 'Primary']);
+
+        $this->actingAs($admin)
+            ->post(route('service-desk.settings.categories.store'), [
+                'name' => 'School Payment',
+                'description' => 'Questions about school payments',
+                'default_department_id' => $department->id,
+                'sort_order' => 1,
+                'allow_parent' => true,
+                'route_branch_id' => $branchId,
+                'route_organization_id' => $organizationId,
+                'route_department_id' => $department->id,
+            ])
+            ->assertRedirect();
+
+        $category = ServiceCategory::where('name', 'School Payment')->firstOrFail();
+        $this->assertDatabaseHas('service_categories', [
+            'id' => $category->id,
+            'default_department_id' => $department->id,
+            'allow_parent' => true,
+        ]);
+        $this->assertDatabaseHas('service_routing_rules', [
+            'service_category_id' => $category->id,
+            'branch_id' => $branchId,
+            'organization_id' => $organizationId,
+            'service_department_id' => $department->id,
+        ]);
+    }
+
+    public function test_new_department_and_selected_members_are_created_together_from_settings_modal(): void
+    {
+        $admin = User::create(['name' => 'Department Admin', 'email' => 'department-admin@example.test']);
+        $adminRoleId = DB::table('roles')->insertGetId(['name' => 'admin']);
+        $admin->roles()->attach($adminRoleId);
+
+        $employeeUser = User::create(['name' => 'New Department Staff', 'email' => 'new-staff@example.test']);
+        Employee::create(['user_id' => $employeeUser->id, 'is_active' => true]);
+
+        $this->actingAs($admin)
+            ->post(route('service-desk.settings.departments.store'), [
+                'name' => 'Academic Admin Primary',
+                'code' => 'academic-primary',
+                'user_ids' => [$employeeUser->id],
+            ])
+            ->assertRedirect();
+
+        $department = \App\Models\ServiceDepartment::where('code', 'ACADEMIC-PRIMARY')->firstOrFail();
+        $this->assertDatabaseHas('service_department_members', [
+            'service_department_id' => $department->id,
+            'user_id' => $employeeUser->id,
+            'role' => 'staff',
+        ]);
     }
 
     public function test_transfer_keeps_ticket_number_and_records_assignment_history(): void
@@ -320,12 +432,67 @@ class ServiceDeskPhase1Test extends TestCase
         ]);
         $originalTicketNumber = $request->ticket_number;
 
-        $transferred = $service->transfer($request, $staff, $destinationId, null, 'The issue is caused by academic configuration.');
+        $transferred = $service->transfer($request, $staff, $destinationId, [], 'The issue is caused by academic configuration.');
 
         $this->assertSame($originalTicketNumber, $transferred->ticket_number);
         $this->assertSame($destinationId, $transferred->service_department_id);
         $this->assertSame(2, $transferred->assignments()->count());
         $this->assertSame('transferred', $transferred->histories()->latest('id')->value('event'));
+    }
+
+    public function test_transfer_redirects_to_inbox_if_actor_loses_access_to_request(): void
+    {
+        $category = ServiceCategory::where('name', 'IT & System')->firstOrFail();
+        $requester = User::create(['name' => 'Requester', 'email' => 'requester-redirect@example.test']);
+        Employee::create(['user_id' => $requester->id, 'is_active' => true]);
+        $service = app(ServiceDeskService::class);
+        $serviceRequest = $service->createEmployeeRequest($requester, [
+            'service_category_id' => $category->id,
+            'subject' => 'Request requiring transfer',
+            'description' => 'This request will move to another team.',
+            'requested_priority' => 'medium',
+        ]);
+
+        $staff = User::create(['name' => 'Current Department Staff', 'email' => 'transfer-redirect@example.test']);
+        ServiceDepartmentMember::create([
+            'service_department_id' => $serviceRequest->service_department_id,
+            'user_id' => $staff->id,
+            'role' => 'staff',
+            'is_active' => true,
+        ]);
+        $destinationId = DB::table('service_departments')->insertGetId([
+            'name' => 'Destination Team',
+            'code' => 'DESTINATION-TEAM',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $picIds = [];
+        foreach (['First Destination PIC', 'Second Destination PIC'] as $index => $name) {
+            $pic = User::create(['name' => $name, 'email' => 'destination-pic-' . $index . '@example.test']);
+            $picIds[] = $pic->id;
+            ServiceDepartmentMember::create([
+                'service_department_id' => $destinationId,
+                'user_id' => $pic->id,
+                'role' => 'staff',
+                'is_active' => true,
+            ]);
+        }
+
+        $this->actingAs($staff)
+            ->post(route('service-desk.requests.transfer', $serviceRequest), [
+                'service_department_id' => $destinationId,
+                'assigned_user_ids' => $picIds,
+                'reason' => 'This request belongs to another team.',
+            ])
+            ->assertRedirect(route('service-desk.inbox'))
+            ->assertSessionHas('success', 'Request berhasil dialihkan.');
+
+        $serviceRequest->refresh();
+        $this->assertSame($destinationId, $serviceRequest->service_department_id);
+        $this->assertSame($picIds[0], $serviceRequest->assigned_user_id);
+        $this->assertSame($picIds, $serviceRequest->assignedUsers()->orderBy('users.id')->pluck('users.id')->all());
+        $this->assertFalse($service->canView($staff, $serviceRequest));
     }
 
     public function test_employee_can_attach_multiple_private_images_to_a_request(): void

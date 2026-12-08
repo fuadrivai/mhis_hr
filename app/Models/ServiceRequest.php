@@ -48,6 +48,12 @@ class ServiceRequest extends Model
         return $this->belongsTo(User::class, 'assigned_user_id');
     }
 
+    public function assignedUsers()
+    {
+        return $this->belongsToMany(User::class, 'service_request_assignees')
+            ->withTimestamps();
+    }
+
     public function requester()
     {
         return $this->belongsTo(User::class, 'requester_user_id');

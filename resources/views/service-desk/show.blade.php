@@ -98,10 +98,9 @@
                             <div class="sd-field"><label for="service_department_id">Alihkan ke departemen</label><select class="form-control" id="service_department_id" name="service_department_id" required>
                                 @foreach ($departments as $department)<option value="{{ $department->id }}" @selected($serviceRequest->service_department_id === $department->id)>{{ $department->name }}</option>@endforeach
                             </select></div>
-                            <div class="sd-field" style="margin-top:10px"><label for="assigned_user_id">PIC (opsional)</label><select class="form-control" id="assigned_user_id" name="assigned_user_id">
-                                <option value="">Belum ditentukan</option>
+                            <div class="sd-field" style="margin-top:10px"><label for="assigned_user_ids">PIC (opsional, bisa lebih dari satu)</label><select class="form-control sd-pic-select" id="assigned_user_ids" name="assigned_user_ids[]" multiple="multiple" data-placeholder="Cari nama PIC">
                                 @foreach ($departmentMembers as $member)
-                                    @if ($member->user)<option value="{{ $member->user_id }}" @selected($serviceRequest->assigned_user_id === $member->user_id)>{{ $member->user->name }} · {{ $member->department?->name }}</option>@endif
+                                    @if ($member->user)<option value="{{ $member->user_id }}" data-department-id="{{ $member->service_department_id }}" @selected($serviceRequest->assignedUsers->contains('id', (int) $member->user_id))>{{ $member->user->name }} · {{ $member->department?->name }}</option>@endif
                                 @endforeach
                             </select></div>
                             <div class="sd-field" style="margin-top:10px"><label for="transfer-reason">Alasan / catatan pengalihan</label><textarea class="form-control" id="transfer-reason" name="reason" maxlength="2000" placeholder="Jelaskan mengapa request dialihkan"></textarea></div>
@@ -128,4 +127,43 @@
         </div>
     </div>
 </div>
+@endsection
+
+@section('content-script')
+    <script>
+        if (window.jQuery) {
+            jQuery(function ($) {
+                var $picSelect = $('#assigned_user_ids');
+                var $departmentSelect = $('#service_department_id');
+
+                if ($picSelect.length) {
+                    if ($.fn.select2) {
+                        $picSelect.select2({
+                            width: '100%',
+                            placeholder: $picSelect.data('placeholder'),
+                            closeOnSelect: false,
+                            allowClear: true
+                        });
+                    }
+
+                    function filterPicOptions() {
+                        var departmentId = String($departmentSelect.val() || '');
+                        $picSelect.find('option').each(function () {
+                            var $option = $(this);
+                            var matchesDepartment = String($option.data('department-id')) === departmentId;
+
+                            $option.prop('disabled', !matchesDepartment);
+                            if (!matchesDepartment && this.selected) {
+                                $option.prop('selected', false);
+                            }
+                        });
+                        $picSelect.trigger('change.select2');
+                    }
+
+                    filterPicOptions();
+                    $departmentSelect.on('change', filterPicOptions);
+                }
+            });
+        }
+    </script>
 @endsection

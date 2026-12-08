@@ -109,7 +109,6 @@ class ServiceDeskApiController extends Controller
                 ->map(fn ($member) => [
                     'user_id' => $member->user_id,
                     'name' => $member->user?->name,
-                    'role' => $member->role,
                 ]),
         ]);
     }
@@ -142,6 +141,7 @@ class ServiceDeskApiController extends Controller
             'category',
             'department',
             'assignedUser',
+            'assignedUsers',
             'comments' => fn ($query) => $isStaff ? $query->latest() : $query->where('is_internal', false)->latest(),
             'attachments',
             'histories' => fn ($query) => $isStaff
@@ -195,16 +195,20 @@ class ServiceDeskApiController extends Controller
     {
         $data = $request->validate([
             'service_department_id' => ['required', 'integer', 'exists:service_departments,id'],
+            'assigned_user_ids' => ['nullable', 'array'],
+            'assigned_user_ids.*' => ['integer', 'distinct', 'exists:users,id'],
             'assigned_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'reason' => ['nullable', 'string', 'max:2000'],
         ]);
         $departmentId = (int) $data['service_department_id'];
-        $userId = isset($data['assigned_user_id']) ? (int) $data['assigned_user_id'] : null;
+        $userIds = isset($data['assigned_user_ids'])
+            ? array_map('intval', $data['assigned_user_ids'] ?? [])
+            : (isset($data['assigned_user_id']) ? [(int) $data['assigned_user_id']] : []);
         if ((int) $serviceRequest->service_department_id === $departmentId) {
-            $updated = $this->serviceDesk->assign($serviceRequest, $request->user(), $departmentId, $userId, $data['reason'] ?? null);
+            $updated = $this->serviceDesk->assign($serviceRequest, $request->user(), $departmentId, $userIds, $data['reason'] ?? null);
         } else {
             $request->validate(['reason' => ['required', 'string', 'max:2000']]);
-            $updated = $this->serviceDesk->transfer($serviceRequest, $request->user(), $departmentId, $userId, $data['reason']);
+            $updated = $this->serviceDesk->transfer($serviceRequest, $request->user(), $departmentId, $userIds, $data['reason']);
         }
 
         return response()->json(['data' => $updated]);

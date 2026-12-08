@@ -69,6 +69,7 @@ class ServiceDeskController extends Controller
             'category',
             'department',
             'assignedUser',
+            'assignedUsers',
             'branch',
             'attachments',
             'comments' => fn ($query) => $isStaff ? $query->latest() : $query->where('is_internal', false)->latest(),
@@ -84,7 +85,7 @@ class ServiceDeskController extends Controller
             'isStaff' => $isStaff,
             'departments' => ServiceDepartment::query()->where('is_active', true)->orderBy('name')->get(),
             'departmentMembers' => ServiceDepartmentMember::query()
-                ->with('user:id,name')
+                ->with(['user:id,name', 'department:id,name'])
                 ->where('is_active', true)
                 ->get(),
         ]);
@@ -127,10 +128,15 @@ class ServiceDeskController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'code' => ['required', 'string', 'max:40', 'alpha_dash', 'unique:service_departments,code'],
+            'user_ids' => ['nullable', 'array'],
+            'user_ids.*' => ['integer', 'distinct', Rule::exists('employees', 'user_id')->where('is_active', true)],
         ]);
-        $this->serviceDesk->createDepartment($request->user(), $data);
+        $members = collect($data['user_ids'] ?? [])
+            ->map(fn ($userId) => ['user_id' => $userId])
+            ->all();
+        $this->serviceDesk->createDepartmentWithMembers($request->user(), $data, $members);
 
-        return back()->with('success', 'Departemen berhasil dibuat.');
+        return back()->with('success', 'Departemen dan petugas berhasil ditambahkan.');
     }
 
     public function storeCategory(Request $request)
@@ -142,6 +148,9 @@ class ServiceDeskController extends Controller
             'parent_id' => ['nullable', 'integer', 'exists:service_categories,id'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:65535'],
             'allow_parent' => ['nullable', 'boolean'],
+            'route_branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'route_organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'route_department_id' => ['nullable', 'integer', 'exists:service_departments,id', 'required_with:route_branch_id,route_organization_id'],
         ]);
         $this->serviceDesk->createCategory($request->user(), $data);
 
@@ -186,12 +195,11 @@ class ServiceDeskController extends Controller
         $data = $request->validate([
             'user_ids' => ['nullable', 'array'],
             'user_ids.*' => ['integer', 'distinct', Rule::exists('employees', 'user_id')->where('is_active', true)],
-            'role' => ['required', 'in:staff,supervisor'],
         ]);
         $this->serviceDesk->syncDepartmentMembers(
             $request->user(),
             $department,
-            collect($data['user_ids'] ?? [])->map(fn ($id) => ['user_id' => $id, 'role' => $data['role']])->all()
+            collect($data['user_ids'] ?? [])->map(fn ($id) => ['user_id' => $id])->all()
         );
 
         return back()->with('success', 'Anggota departemen berhasil diperbarui.');
@@ -213,20 +221,28 @@ class ServiceDeskController extends Controller
     {
         $data = $request->validate([
             'service_department_id' => ['required', 'integer', 'exists:service_departments,id'],
+            'assigned_user_ids' => ['nullable', 'array'],
+            'assigned_user_ids.*' => ['integer', 'distinct', 'exists:users,id'],
             'assigned_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'reason' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $departmentId = (int) $data['service_department_id'];
-        $userId = isset($data['assigned_user_id']) ? (int) $data['assigned_user_id'] : null;
+        $userIds = isset($data['assigned_user_ids'])
+            ? array_map('intval', $data['assigned_user_ids'] ?? [])
+            : (isset($data['assigned_user_id']) ? [(int) $data['assigned_user_id']] : []);
         if ((int) $serviceRequest->service_department_id === $departmentId) {
-            $this->serviceDesk->assign($serviceRequest, $request->user(), $departmentId, $userId, $data['reason'] ?? null);
+            $serviceRequest = $this->serviceDesk->assign($serviceRequest, $request->user(), $departmentId, $userIds, $data['reason'] ?? null);
         } else {
             $request->validate(['reason' => ['required', 'string', 'max:2000']]);
-            $this->serviceDesk->transfer($serviceRequest, $request->user(), $departmentId, $userId, $data['reason']);
+            $serviceRequest = $this->serviceDesk->transfer($serviceRequest, $request->user(), $departmentId, $userIds, $data['reason']);
         }
 
-        return back()->with('success', 'Request berhasil dialihkan.');
+        $destination = $this->serviceDesk->canView($request->user(), $serviceRequest)
+            ? redirect()->route('service-desk.requests.show', $serviceRequest)
+            : redirect()->route('service-desk.inbox');
+
+        return $destination->with('success', 'Request berhasil dialihkan.');
     }
 
     public function verifyPriority(Request $request, ServiceRequest $serviceRequest)

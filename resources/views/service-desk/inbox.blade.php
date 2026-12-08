@@ -19,7 +19,7 @@
                         <td><a class="sd-ticket" href="{{ route('service-desk.requests.show', $item) }}">{{ $item->ticket_number }}</a></td>
                         <td><a class="sd-subject" href="{{ route('service-desk.requests.show', $item) }}">{{ $item->subject }}</a><br><span class="sd-muted">{{ $item->category?->name }}</span></td>
                         <td>{{ $item->requester_name }}<br><span class="sd-muted">{{ ucfirst($item->requester_type) }} · {{ $item->branch?->name }}</span></td>
-                        <td>{{ $item->department?->name ?? 'Belum ditentukan' }}<br><span class="sd-muted">{{ $item->assignedUser?->name ?? 'Belum ada PIC' }}</span></td>
+                        <td>{{ $item->department?->name ?? 'Belum ditentukan' }}<br><span class="sd-muted">{{ $item->assignedUsers->pluck('name')->implode(', ') ?: 'Belum ada PIC' }}</span></td>
                         <td><span class="sd-pill {{ $item->priority }}">{{ ucfirst($item->priority) }}{{ $item->requester_type === 'employee' ? ($item->priority_verified ? ' · diverifikasi' : ' · usulan') : '' }}</span></td>
                         <td><span class="sd-pill {{ $item->status }}">{{ str_replace('_', ' ', ucfirst($item->status)) }}</span></td>
                     </tr>

@@ -42,7 +42,14 @@ class ServiceDeskImplement implements ServiceDeskService
         abort_unless($this->isAdministrator($actor), 403);
 
         return [
-            'departments' => ServiceDepartment::query()->with(['members.user:id,name,email'])->orderBy('name')->get(),
+            'departments' => ServiceDepartment::query()
+                ->with([
+                    'members.user:id,name,email',
+                    'members.user.employee.employment.organization:id,name',
+                    'members.user.employee.employment.branch:id,name',
+                ])
+                ->orderBy('name')
+                ->get(),
             'categories' => ServiceCategory::query()->with(['parent', 'defaultDepartment'])->orderBy('sort_order')->orderBy('name')->get(),
             'routingRules' => ServiceRoutingRule::query()
                 ->with(['category:id,name', 'department:id,name', 'branch:id,name', 'organization:id,name'])
@@ -62,19 +69,55 @@ class ServiceDeskImplement implements ServiceDeskService
         ]);
     }
 
+    public function createDepartmentWithMembers(User $actor, array $data, array $members): ServiceDepartment
+    {
+        abort_unless($this->isAdministrator($actor), 403);
+
+        return DB::transaction(function () use ($data, $members) {
+            $department = ServiceDepartment::create([
+                'name' => $data['name'],
+                'code' => Str::upper($data['code']),
+                'is_active' => true,
+            ]);
+
+            foreach ($members as $member) {
+                $department->members()->create([
+                    'user_id' => (int) $member['user_id'],
+                    'role' => 'staff',
+                    'is_active' => true,
+                ]);
+            }
+
+            return $department->load('members.user');
+        });
+    }
+
     public function createCategory(User $actor, array $data): ServiceCategory
     {
         abort_unless($this->isAdministrator($actor), 403);
 
-        return ServiceCategory::create([
-            'name' => $data['name'],
-            'description' => $data['description'] ?? null,
-            'default_department_id' => $data['default_department_id'] ?? null,
-            'parent_id' => $data['parent_id'] ?? null,
-            'allow_parent' => (bool) ($data['allow_parent'] ?? false),
-            'is_active' => true,
-            'sort_order' => (int) ($data['sort_order'] ?? 0),
-        ]);
+        return DB::transaction(function () use ($actor, $data) {
+            $category = ServiceCategory::create([
+                'name' => $data['name'],
+                'description' => $data['description'] ?? null,
+                'default_department_id' => $data['default_department_id'] ?? null,
+                'parent_id' => $data['parent_id'] ?? null,
+                'allow_parent' => (bool) ($data['allow_parent'] ?? false),
+                'is_active' => true,
+                'sort_order' => (int) ($data['sort_order'] ?? 0),
+            ]);
+
+            if (!empty($data['route_department_id'])) {
+                $this->saveRoutingRule($actor, [
+                    'service_category_id' => $category->id,
+                    'branch_id' => $data['route_branch_id'] ?? null,
+                    'organization_id' => $data['route_organization_id'] ?? null,
+                    'service_department_id' => $data['route_department_id'],
+                ]);
+            }
+
+            return $category->load(['parent', 'defaultDepartment']);
+        });
     }
 
     public function updateCategory(User $actor, ServiceCategory $category, array $data): ServiceCategory
@@ -125,7 +168,7 @@ class ServiceDeskImplement implements ServiceDeskService
                 ServiceDepartmentMember::create([
                     'service_department_id' => $department->id,
                     'user_id' => (int) $member['user_id'],
-                    'role' => $member['role'],
+                    'role' => 'staff',
                     'is_active' => true,
                 ]);
             }
@@ -216,7 +259,7 @@ class ServiceDeskImplement implements ServiceDeskService
     public function inboxQuery(User $user): Builder
     {
         $query = ServiceRequest::query()
-            ->with(['category', 'department', 'assignedUser', 'requester'])
+            ->with(['category', 'department', 'assignedUser', 'assignedUsers', 'requester'])
             ->whereIn('status', ['open', 'in_progress', 'on_hold', 'reopened'])
             ->orderByRaw("CASE priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END")
             ->orderBy('created_at');
@@ -255,26 +298,28 @@ class ServiceDeskImplement implements ServiceDeskService
                 ->exists();
     }
 
-    public function assign(ServiceRequest $serviceRequest, User $actor, ?int $departmentId, ?int $userId, ?string $reason = null): ServiceRequest
+    public function assign(ServiceRequest $serviceRequest, User $actor, ?int $departmentId, array $userIds, ?string $reason = null): ServiceRequest
     {
         abort_unless($this->canManage($actor, $serviceRequest), 403);
-        $this->validateAssignment($departmentId, $userId);
+        $userIds = array_values(array_unique(array_map('intval', $userIds)));
+        $this->validateAssignment($departmentId, $userIds);
 
-        return DB::transaction(function () use ($serviceRequest, $actor, $departmentId, $userId, $reason) {
+        return DB::transaction(function () use ($serviceRequest, $actor, $departmentId, $userIds, $reason) {
             $oldDepartmentId = $serviceRequest->service_department_id;
             $oldUserId = $serviceRequest->assigned_user_id;
 
             $serviceRequest->update([
                 'service_department_id' => $departmentId,
-                'assigned_user_id' => $userId,
+                'assigned_user_id' => $userIds[0] ?? null,
             ]);
+            $serviceRequest->assignedUsers()->sync($userIds);
 
             ServiceRequestAssignment::create([
                 'service_request_id' => $serviceRequest->id,
                 'from_department_id' => $oldDepartmentId,
                 'to_department_id' => $departmentId,
                 'from_user_id' => $oldUserId,
-                'to_user_id' => $userId,
+                'to_user_id' => $userIds[0] ?? null,
                 'assigned_by' => $actor->id,
                 'reason' => $reason,
             ]);
@@ -288,30 +333,32 @@ class ServiceDeskImplement implements ServiceDeskService
                 $reason
             );
 
-            return $serviceRequest->fresh(['category', 'department', 'assignedUser']);
+            return $serviceRequest->fresh(['category', 'department', 'assignedUser', 'assignedUsers']);
         });
     }
 
-    public function transfer(ServiceRequest $serviceRequest, User $actor, int $departmentId, ?int $userId, string $reason): ServiceRequest
+    public function transfer(ServiceRequest $serviceRequest, User $actor, int $departmentId, array $userIds, string $reason): ServiceRequest
     {
         abort_unless($this->canManage($actor, $serviceRequest), 403);
         abort_if((int) $serviceRequest->service_department_id === $departmentId, 422, 'Choose a different destination department.');
-        $this->validateAssignment($departmentId, $userId);
+        $userIds = array_values(array_unique(array_map('intval', $userIds)));
+        $this->validateAssignment($departmentId, $userIds);
 
-        return DB::transaction(function () use ($serviceRequest, $actor, $departmentId, $userId, $reason) {
+        return DB::transaction(function () use ($serviceRequest, $actor, $departmentId, $userIds, $reason) {
             $oldDepartmentId = $serviceRequest->service_department_id;
             $oldUserId = $serviceRequest->assigned_user_id;
             $serviceRequest->update([
                 'service_department_id' => $departmentId,
-                'assigned_user_id' => $userId,
+                'assigned_user_id' => $userIds[0] ?? null,
             ]);
+            $serviceRequest->assignedUsers()->sync($userIds);
 
             ServiceRequestAssignment::create([
                 'service_request_id' => $serviceRequest->id,
                 'from_department_id' => $oldDepartmentId,
                 'to_department_id' => $departmentId,
                 'from_user_id' => $oldUserId,
-                'to_user_id' => $userId,
+                'to_user_id' => $userIds[0] ?? null,
                 'assigned_by' => $actor->id,
                 'reason' => $reason,
             ]);
@@ -324,7 +371,7 @@ class ServiceDeskImplement implements ServiceDeskService
                 $reason
             );
 
-            return $serviceRequest->fresh(['category', 'department', 'assignedUser']);
+            return $serviceRequest->fresh(['category', 'department', 'assignedUser', 'assignedUsers']);
         });
     }
 
@@ -342,7 +389,7 @@ class ServiceDeskImplement implements ServiceDeskService
             ]);
             $this->recordHistory($serviceRequest, $actor, 'status_changed', $previous, $status, $note);
 
-            return $serviceRequest->fresh(['category', 'department', 'assignedUser']);
+            return $serviceRequest->fresh(['category', 'department', 'assignedUser', 'assignedUsers']);
         });
     }
 
@@ -355,7 +402,7 @@ class ServiceDeskImplement implements ServiceDeskService
         $serviceRequest->update(['priority' => $priority, 'priority_verified' => true]);
         $this->recordHistory($serviceRequest, $actor, 'priority_changed', $previous, $priority);
 
-        return $serviceRequest->fresh(['category', 'department', 'assignedUser']);
+        return $serviceRequest->fresh(['category', 'department', 'assignedUser', 'assignedUsers']);
     }
 
     public function addStaffComment(ServiceRequest $serviceRequest, User $actor, string $body, bool $isInternal): void
@@ -459,18 +506,20 @@ class ServiceDeskImplement implements ServiceDeskService
             ?? ServiceDepartment::query()->where('code', 'GENERAL')->value('id');
     }
 
-    private function validateAssignment(?int $departmentId, ?int $userId): void
+    private function validateAssignment(?int $departmentId, array $userIds): void
     {
         if ($departmentId !== null) {
             abort_unless(ServiceDepartment::query()->whereKey($departmentId)->where('is_active', true)->exists(), 422, 'Choose an active department.');
         }
 
-        if ($userId !== null) {
-            abort_unless($departmentId !== null && ServiceDepartmentMember::query()
+        if ($userIds !== []) {
+            $memberCount = $departmentId === null ? 0 : ServiceDepartmentMember::query()
                 ->where('service_department_id', $departmentId)
-                ->where('user_id', $userId)
+                ->whereIn('user_id', $userIds)
                 ->where('is_active', true)
-                ->exists(), 422, 'The selected person is not an active member of this department.');
+                ->count();
+
+            abort_unless($memberCount === count($userIds), 422, 'Selected people must be active members of this department.');
         }
     }
 

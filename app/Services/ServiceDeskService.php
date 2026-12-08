@@ -18,6 +18,8 @@ interface ServiceDeskService
 
     public function createDepartment(User $actor, array $data): ServiceDepartment;
 
+    public function createDepartmentWithMembers(User $actor, array $data, array $members): ServiceDepartment;
+
     public function createCategory(User $actor, array $data): ServiceCategory;
 
     public function updateCategory(User $actor, ServiceCategory $category, array $data): ServiceCategory;
@@ -42,9 +44,9 @@ interface ServiceDeskService
 
     public function canManage(User $user, ServiceRequest $serviceRequest): bool;
 
-    public function assign(ServiceRequest $serviceRequest, User $actor, ?int $departmentId, ?int $userId, ?string $reason = null): ServiceRequest;
+    public function assign(ServiceRequest $serviceRequest, User $actor, ?int $departmentId, array $userIds, ?string $reason = null): ServiceRequest;
 
-    public function transfer(ServiceRequest $serviceRequest, User $actor, int $departmentId, ?int $userId, string $reason): ServiceRequest;
+    public function transfer(ServiceRequest $serviceRequest, User $actor, int $departmentId, array $userIds, string $reason): ServiceRequest;
 
     public function changeStatus(ServiceRequest $serviceRequest, User $actor, string $status, ?string $note = null): ServiceRequest;
 
