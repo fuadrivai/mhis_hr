@@ -180,7 +180,7 @@ Keep `data.id` for the detail and cancellation endpoints. Approval remains avail
 
 **Lists:** `GET /api/visitor/invitations` lists visits for the authenticated host. `GET /api/visitor/monitoring` lists visits created by the authenticated user for another host. An invitation created by the user for themselves as host appears only in `invitations`. Both return a Laravel paginated object, with visits in `data` and pagination fields such as `current_page`, `last_page`, `per_page`, and `total`. Query parameters are optional:
 
-- `view=all|today|upcoming|history` (default `all`): `today` returns visits active at the current time in the application's timezone; future arrivals are omitted, visits with a departure at or before now are omitted, and visits without a departure remain active until a later visit for the same host and date starts. `upcoming` contains future `expected` or `pending_confirmation` visits; `history` contains `completed`, `rejected`, `cancelled`, and `no_show`.
+- `view=all|today|upcoming|history` (default `all`): `today` returns visits active at the current time in the application's timezone; future arrivals are omitted, visits with a departure at or before now are omitted, and visits without a departure remain active until a later visit for the same host and date starts or the visit date ends. `upcoming` contains future `expected` or `pending_confirmation` visits; `history` contains `completed`, `rejected`, `cancelled`, and `no_show`.
 - `status=pending_confirmation|expected|rejected|checked_in|completed|cancelled|no_show`.
 - `query` searches visitor name, email, or phone using a partial match. It can be a single name, email address, or phone number.
 - `visit_date=YYYY-MM-DD` filters an exact visit date; `from=YYYY-MM-DD` and `to=YYYY-MM-DD` filter an inclusive date range.
@@ -199,7 +199,7 @@ Filters may be combined. By default, results are ordered by visit date descendin
 }
 ```
 
-Each non-null value uses the same visit object shape as the list and detail endpoints. The endpoint uses the application's current time and selects the most recently arrived active visit for each section.
+Each non-null value uses the same visit object shape as the list and detail endpoints. The endpoint uses Asia/Jakarta time and only returns visits whose `visit_date` is today. An `expected` visit is active from its expected arrival until its expected departure, or until the end of the day when no departure is set. A `checked_in` visit without a check-out stays active for the whole visit date. Other statuses are never returned. When several visits qualify, checked-in visits come first, then the one whose arrival is closest to now.
 
 **Detail:** `GET /api/visitor/invitations/{id}` is accessible to the host and creator and returns `{"data": ...}`. Each list item and detail uses the same shape. `can_cancel` is false for a host who is not also the creator:
 

@@ -30,7 +30,11 @@ class LessonPlanNeedRevision extends Notification
         $subject = $sub->employeeSubject->subject->name ?? '';
         $class = $sub->employeeSubject->schoolClass->name ?? '';
         $week = $sub->week_number;
-        $month = $sub->lessonPlanTargetMonth->month . ' ' . $sub->lessonPlanTargetMonth->year;
+        $month = ($sub->lessonPlanTargetMonth->month ?? '') . ' ' . ($sub->lessonPlanTargetMonth->year ?? '');
+        $targetId = $sub->lessonPlanTargetMonth->lesson_plan_target_id ?? null;
+        $actionUrl = $targetId
+            ? route('employee.lesson-plan.submit-form', ['targetId' => $targetId, 'assignmentId' => $sub->employee_subject_id])
+            : url('/lesson-plan/my');
 
         return (new MailMessage)
                     ->subject('Action Required: Revision for Lesson Plan - ' . $subject . ' - ' . $class)
@@ -39,7 +43,7 @@ class LessonPlanNeedRevision extends Notification
                     ->line('**Subject:** ' . $subject . ' (' . $class . ')')
                     ->line('**Target Timeline:** ' . $month . ' - Week ' . $week)
                     ->line('**Approver Comments:** ' . $this->comments)
-                    ->action('Review and Update Lesson Plan', url('/lesson-plan/my'))
+                    ->action('Review and Update Lesson Plan', $actionUrl)
                     ->line('May Allah Subhaanahu Wa Ta\'aala grant you ease and barakah in refining this lesson plan. We look forward to your prompt resubmission.')
                     ->salutation("Wassalamu'alaikum Warahmatullahi Wabarakatuh,\n\n" . config('app.name'));
     }

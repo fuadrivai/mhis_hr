@@ -11,6 +11,10 @@ class LessonPlanSubmission extends Model
 
     protected $guarded = [];
 
+    protected $casts = [
+        'is_no_lesson' => 'boolean',
+    ];
+
     public function employeeSubject()
     {
         return $this->belongsTo(EmployeeSubject::class);

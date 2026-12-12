@@ -658,9 +658,11 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
         Route::group(['prefix' => 'lesson-plan'], function () {
             Route::get('my', [\App\Http\Controllers\EmployeeLessonPlanController::class, 'index'])->name('employee.lesson-plan.index');
             Route::get('my/target/{targetId}/assignment/{assignmentId}', [\App\Http\Controllers\EmployeeLessonPlanController::class, 'showTarget'])->name('employee.lesson-plan.submit-form');
+            Route::post('my/target/{targetId}/assignment/{assignmentId}/batch', [\App\Http\Controllers\EmployeeLessonPlanController::class, 'batchSubmit'])->name('employee.lesson-plan.batch-submit');
             Route::post('my/month/{monthId}/assignment/{assignmentId}/week/{week}', [\App\Http\Controllers\EmployeeLessonPlanController::class, 'submit'])->name('employee.lesson-plan.submit');
             
             Route::get('approvals', [\App\Http\Controllers\LessonPlanApprovalController::class, 'index'])->name('lesson-plan.approvals.index');
+            Route::post('approvals/bulk-approve', [\App\Http\Controllers\LessonPlanApprovalController::class, 'bulkApprove'])->name('lesson-plan.approvals.bulk-approve');
             Route::post('approvals/{id}', [\App\Http\Controllers\LessonPlanApprovalController::class, 'process'])->name('lesson-plan.approvals.process');
 
             Route::get('monitoring', [\App\Http\Controllers\LessonPlanMonitoringController::class, 'index'])->name('employee.lesson-plan.monitoring.index');
