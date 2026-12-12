@@ -40,6 +40,11 @@ class ServiceDeskPhase1Test extends TestCase
             $table->string('password')->nullable();
             $table->timestamps();
         });
+        Schema::create('sessions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id');
+            $table->string('token');
+        });
         Schema::create('roles', function (Blueprint $table) {
             $table->id();
             $table->string('name');
@@ -104,12 +109,36 @@ class ServiceDeskPhase1Test extends TestCase
         $attachmentMigration->up();
         $assigneesMigration = require database_path('migrations/2026_12_08_000002_create_service_request_assignees_table.php');
         $assigneesMigration->up();
+        $employeeCategoriesMigration = require database_path('migrations/2026_12_12_000001_add_allow_employee_to_service_categories.php');
+        $employeeCategoriesMigration->up();
+        $portalUsernameMigration = require database_path('migrations/2026_12_12_000002_add_portal_username_to_service_requests.php');
+        $portalUsernameMigration->up();
     }
 
     protected function tearDown(): void
     {
         DB::disconnect('sqlite');
         parent::tearDown();
+    }
+
+    public function test_interactive_api_documentation_requires_web_login_and_serves_the_specification(): void
+    {
+        $this->get('/service-desk/api-docs')->assertRedirect('/login');
+        $this->get('/service-desk/api-docs/openapi.json')->assertRedirect('/login');
+
+        $user = User::create(['name' => 'API Developer', 'email' => 'api-developer@example.test']);
+        $this->actingAs($user)->get('/service-desk/api-docs')
+            ->assertOk()
+            ->assertSee('swagger-ui-bundle.js')
+            ->assertSee('validatorUrl: null')
+            ->assertSee(json_encode(route('service-desk.api-docs.specification')), false);
+        $this->actingAs($user)->getJson('/service-desk/api-docs/openapi.json')
+            ->assertOk()
+            ->assertJsonPath('openapi', '3.0.3')
+            ->assertJsonPath('servers.0.url', url('/'))
+            ->assertJsonPath('paths./api/service-desk/public/requests.post.summary', 'Create a parent request');
+        $this->assertFileExists(public_path('plugins/swagger-ui/swagger-ui-bundle.js'));
+        $this->assertFileExists(public_path('plugins/swagger-ui/swagger-ui.css'));
     }
 
     public function test_employee_request_uses_category_routing_and_keeps_requested_priority_separate(): void
@@ -257,16 +286,146 @@ class ServiceDeskPhase1Test extends TestCase
 
         $this->get('/service-desk/parent')
             ->assertOk()
-            ->assertSee('Ajukan Bantuan')
-            ->assertSee('orang tua/wali')
-            ->assertSee('Kirim permintaan');
+            ->assertSee('<html lang="en">', false)
+            ->assertSee('Request Support')
+            ->assertSee('parents and guardians')
+            ->assertSee('Submit request');
+    }
+
+    public function test_parent_portal_lookup_requires_tracking_tokens_for_each_request(): void
+    {
+        $branchId = DB::table('branches')->insertGetId(['name' => 'Bintaro', 'is_active' => true]);
+        $category = ServiceCategory::where('allow_parent', true)->firstOrFail();
+        $payload = [
+            'portal_username' => 'parent-one',
+            'requester_name' => 'Parent',
+            'requester_email' => 'parent@example.test',
+            'branch_id' => $branchId,
+            'service_category_id' => $category->id,
+            'subject' => 'First request',
+            'description' => 'Please help.',
+        ];
+        $first = $this->postJson('/api/service-desk/public/requests', $payload)->assertCreated();
+        $second = $this->postJson('/api/service-desk/public/requests', array_merge($payload, [
+            'subject' => 'Second request',
+        ]))->assertCreated();
+        $firstToken = $first->json('data.tracking_token');
+        $secondToken = $second->json('data.tracking_token');
+
+        $this->assertDatabaseHas('service_requests', [
+            'ticket_number' => $first->json('data.ticket_number'),
+            'portal_username' => 'parent-one',
+        ]);
+        $this->postJson('/api/service-desk/public/requests/lookup', [
+            'portal_username' => 'parent-one',
+            'tracking_tokens' => [$firstToken],
+        ])->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.subject', 'First request')
+            ->assertJsonMissingPath('data.0.tracking_token_hash')
+            ->assertJsonMissing(['subject' => 'Second request']);
+
+        $this->postJson('/api/service-desk/public/requests/lookup', [
+            'portal_username' => 'another-parent',
+            'tracking_tokens' => [$firstToken, $secondToken],
+        ])->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson('/api/service-desk/public/requests/lookup', [
+            'portal_username' => 'parent-one',
+            'tracking_tokens' => [str_repeat('x', 64)],
+        ])->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson('/api/service-desk/public/requests/lookup', [
+            'portal_username' => 'parent-one',
+        ])->assertUnprocessable();
+        $this->postJson('/api/service-desk/public/requests/lookup', [
+            'portal_username' => 'parent-one',
+            'tracking_tokens' => [$firstToken, $secondToken],
+        ])->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson('/api/service-desk/public/requests/' . $firstToken)
+            ->assertOk()->assertJsonPath('data.subject', 'First request');
+    }
+
+    public function test_mobile_employee_session_can_create_list_and_view_only_authorized_requests(): void
+    {
+        $user = User::create(['name' => 'Mobile Employee', 'email' => 'mobile-employee@example.test']);
+        $other = User::create(['name' => 'Other Employee', 'email' => 'other-mobile@example.test']);
+        Employee::create(['user_id' => $user->id, 'is_active' => true]);
+        Employee::create(['user_id' => $other->id, 'is_active' => true]);
+        DB::table('sessions')->insert([
+            ['user_id' => $user->id, 'token' => 'bearer mobile-session'],
+            ['user_id' => $other->id, 'token' => 'bearer other-session'],
+        ]);
+        $category = ServiceCategory::where('name', 'IT & System')->firstOrFail();
+        $headers = ['Authorization' => 'bearer mobile-session'];
+
+        $created = $this->postJson('/api/service-desk/requests', [
+            'service_category_id' => $category->id,
+            'subject' => 'Mobile request',
+            'description' => 'Request from the mobile app.',
+            'requested_priority' => 'medium',
+        ], $headers)->assertCreated()->assertJsonPath('data.subject', 'Mobile request');
+        $id = $created->json('data.id');
+
+        $this->getJson('/api/service-desk/requests', $headers)
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
+        $this->getJson('/api/service-desk/requests/' . $id, $headers)
+            ->assertOk()->assertJsonPath('data.id', $id);
+        $this->getJson('/api/service-desk/requests/' . $id, ['Authorization' => 'bearer other-session'])
+            ->assertForbidden();
+        $this->getJson('/api/service-desk/requests', ['Authorization' => 'bearer invalid-session'])
+            ->assertForbidden();
+        $this->getJson('/api/service-desk/requests')->assertForbidden();
+    }
+
+    public function test_parent_form_menu_is_hidden_from_regular_users_but_remains_available_to_admins(): void
+    {
+        Schema::create('safe_division_pics', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id');
+            $table->boolean('is_active')->default(true);
+        });
+
+        $legacyAdminRoleId = DB::table('roles')->insertGetId(['name' => 'legacy-admin']);
+        $adminRoleId = DB::table('roles')->insertGetId(['name' => 'admin']);
+        $userRoleId = DB::table('roles')->insertGetId(['name' => 'user']);
+        $user = User::create(['name' => 'Regular User', 'email' => 'regular-menu@example.test']);
+        $user->roles()->attach($userRoleId);
+        $admin = User::create(['name' => 'Admin User', 'email' => 'admin-menu@example.test']);
+        $admin->roles()->attach([$adminRoleId, $userRoleId]);
+        $legacyAdmin = User::create(['name' => 'Legacy Admin', 'email' => 'legacy-admin-menu@example.test']);
+        $legacyAdmin->roles()->attach($legacyAdminRoleId);
+
+        $this->actingAs($user)
+            ->get(route('service-desk.requests.create'))
+            ->assertOk()
+            ->assertDontSee('>Parent Form</a>', false)
+            ->assertDontSee(route('service-desk.api-docs'), false)
+            ->assertSee('>New Request</a>', false);
+
+        $this->actingAs($admin)
+            ->get(route('service-desk.requests.create'))
+            ->assertOk()
+            ->assertSee('>Parent Form</a>', false)
+            ->assertSee(route('service-desk.api-docs'), false)
+            ->assertSee('>API Documentation</a>', false);
+
+        $this->actingAs($legacyAdmin)
+            ->get(route('service-desk.requests.create'))
+            ->assertOk()
+            ->assertSee(route('service-desk.api-docs'), false);
+    }
+
+    public function test_service_desk_validation_messages_are_in_english(): void
+    {
+        $this->postJson('/api/service-desk/public/requests', [])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.requester_name.0', 'The requester name field is required.');
     }
 
     public function test_employee_create_view_receives_the_layout_title(): void
     {
         $view = app(ServiceDeskController::class)->create();
 
-        $this->assertSame('Service Desk - Buat Request', $view->getData()['title']);
+        $this->assertSame('Service Desk - New Request', $view->getData()['title']);
     }
 
     public function test_request_details_use_select2_for_pic_selector(): void
@@ -290,7 +449,9 @@ class ServiceDeskPhase1Test extends TestCase
             ->assertSee('class="form-control sd-pic-select"', false)
             ->assertSee('id="assigned_user_ids"', false)
             ->assertSee('name="assigned_user_ids[]" multiple="multiple"', false)
-            ->assertSee('data-placeholder="Cari nama PIC"', false);
+            ->assertSee('data-placeholder="Search for a PIC"', false)
+            ->assertSee('Request details')
+            ->assertSee('Staff actions');
     }
 
     public function test_service_desk_settings_uses_searchable_multi_select_for_department_members(): void
@@ -314,13 +475,14 @@ class ServiceDeskPhase1Test extends TestCase
             ->assertOk()
             ->assertSee('class="form-control sd-member-select"', false)
             ->assertSee('multiple="multiple"', false)
-            ->assertSee('Departemen dan petugas')
-            ->assertSee('<th>Departemen</th>', false)
-            ->assertSee('Tambah departemen dan petugas')
+            ->assertSee('Departments and staff')
+            ->assertSee('<th>Department</th>', false)
+            ->assertSee('Add department and staff')
             ->assertSee('id="add-service-category"', false)
             ->assertSee('id="service-category-modal"', false)
-            ->assertSee('<th>Aturan routing khusus</th>', false)
-            ->assertSee('Semua petugas dalam departemen memiliki akses yang sama')
+            ->assertSee('<th>Custom routing rules</th>', false)
+            ->assertSee('name="allow_employee" value="1" checked', false)
+            ->assertSee('All staff in a department have equal access')
             ->assertDontSee('Supervisor')
             ->assertSee('Agus - Secondary - MHIS Bangka')
             ->assertDontSee('searchable@example.test');
@@ -370,12 +532,115 @@ class ServiceDeskPhase1Test extends TestCase
             'id' => $category->id,
             'default_department_id' => $department->id,
             'allow_parent' => true,
+            'allow_employee' => true,
         ]);
         $this->assertDatabaseHas('service_routing_rules', [
             'service_category_id' => $category->id,
             'branch_id' => $branchId,
             'organization_id' => $organizationId,
             'service_department_id' => $department->id,
+        ]);
+    }
+
+    public function test_category_employee_availability_can_be_changed_independently_of_parent_availability(): void
+    {
+        $admin = User::create(['name' => 'Category Admin', 'email' => 'category-audience-admin@example.test']);
+        $roleId = DB::table('roles')->insertGetId(['name' => 'admin']);
+        $admin->roles()->attach($roleId);
+        $category = ServiceCategory::where('name', 'IT & System')->firstOrFail();
+
+        $this->assertTrue($category->allow_employee);
+
+        $this->actingAs($admin)
+            ->put(route('service-desk.settings.categories.update', $category), [
+                'sort_order' => 1,
+                'allow_parent' => 1,
+                'is_active' => 1,
+            ])
+            ->assertRedirect();
+
+        $category->refresh();
+        $this->assertFalse($category->allow_employee);
+        $this->assertTrue($category->allow_parent);
+        $this->assertFalse(app(ServiceDeskService::class)->categories()->contains('id', $category->id));
+        $this->assertTrue(app(ServiceDeskService::class)->categories('parent')->contains('id', $category->id));
+
+        $this->actingAs($admin)
+            ->get(route('service-desk.requests.create'))
+            ->assertOk()
+            ->assertDontSee('IT &amp; System', false);
+        $this->get(route('service-desk.parent.form'))
+            ->assertOk()
+            ->assertSee('IT &amp; System', false);
+
+        $this->actingAs($admin)
+            ->put(route('service-desk.settings.categories.update', $category), [
+                'sort_order' => 1,
+                'allow_employee' => 1,
+                'is_active' => 1,
+            ])
+            ->assertRedirect();
+        $category->refresh();
+        $this->assertTrue($category->allow_employee);
+        $this->assertFalse($category->allow_parent);
+        $this->assertTrue(app(ServiceDeskService::class)->categories()->contains('id', $category->id));
+        $this->assertFalse(app(ServiceDeskService::class)->categories('parent')->contains('id', $category->id));
+    }
+
+    public function test_employee_cannot_submit_a_category_disabled_for_employees(): void
+    {
+        $employee = User::create(['name' => 'Employee', 'email' => 'category-employee@example.test']);
+        Employee::create(['user_id' => $employee->id, 'is_active' => true]);
+        $category = ServiceCategory::where('name', 'IT & System')->firstOrFail();
+        $category->update(['allow_employee' => false, 'allow_parent' => true]);
+
+        $this->actingAs($employee)
+            ->post(route('service-desk.requests.store'), [
+                'service_category_id' => $category->id,
+                'subject' => 'Unavailable category',
+                'description' => 'This category is not available to employees.',
+                'requested_priority' => 'medium',
+            ])
+            ->assertNotFound();
+
+        $this->withoutMiddleware([\App\Http\Middleware\AuthMiddleware::class, \App\Http\Middleware\ResolveVisitorApiUser::class])
+            ->actingAs($employee)
+            ->getJson(route('api.service-desk.categories'))
+            ->assertOk()
+            ->assertJsonMissing(['id' => $category->id]);
+
+        $this->postJson(route('api.service-desk.requests.store'), [
+            'service_category_id' => $category->id,
+            'subject' => 'Unavailable category',
+            'description' => 'This category is not available to employees.',
+            'requested_priority' => 'medium',
+        ])->assertNotFound();
+
+        $this->getJson('/api/service-desk/public/categories')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $category->id]);
+
+        $this->assertDatabaseMissing('service_requests', ['requester_user_id' => $employee->id]);
+    }
+
+    public function test_category_can_be_created_for_parents_without_employee_access(): void
+    {
+        $admin = User::create(['name' => 'Category Admin', 'email' => 'parent-only-admin@example.test']);
+        $roleId = DB::table('roles')->insertGetId(['name' => 'admin']);
+        $admin->roles()->attach($roleId);
+
+        $this->actingAs($admin)
+            ->post(route('service-desk.settings.categories.store'), [
+                'name' => 'Parent Only',
+                'allow_parent' => 1,
+                'allow_employee' => 0,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('service_categories', [
+            'name' => 'Parent Only',
+            'allow_parent' => true,
+            'allow_employee' => false,
         ]);
     }
 
@@ -486,7 +751,7 @@ class ServiceDeskPhase1Test extends TestCase
                 'reason' => 'This request belongs to another team.',
             ])
             ->assertRedirect(route('service-desk.inbox'))
-            ->assertSessionHas('success', 'Request berhasil dialihkan.');
+            ->assertSessionHas('success', 'Request assigned or transferred successfully.');
 
         $serviceRequest->refresh();
         $this->assertSame($destinationId, $serviceRequest->service_department_id);

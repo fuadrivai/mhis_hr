@@ -7,54 +7,54 @@
 @section('content-child')
 <div class="col-md-12 sd-page">
     @include('service-desk._navigation')
-    <div class="sd-hero"><div><h1>Butuh bantuan?</h1><p>Ceritakan kendalanya. Tim yang tepat akan menerima request Anda.</p></div></div>
+    <div class="sd-hero"><div><h1>Need help?</h1><p>Describe your issue and the right team will receive your request.</p></div></div>
     <div class="sd-card">
-        <div class="sd-card-head"><h2><i class="fa fa-edit"></i> Form request baru</h2><span class="sd-muted">Biasanya hanya perlu 2 menit</span></div>
+        <div class="sd-card-head"><h2><i class="fa fa-edit"></i> New request form</h2><span class="sd-muted">Usually takes just 2 minutes</span></div>
         <div class="sd-card-body">
-            @if ($errors->any())<div class="alert alert-danger"><strong>Periksa kembali isian berikut:</strong><ul style="margin:8px 0 0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-            <div class="sd-help" style="margin-bottom:18px"><i class="fa fa-info-circle"></i> Pilih kategori yang paling mendekati masalah Anda. Request akan diarahkan ke antrean tim terkait dan dapat dialihkan jika perlu.</div>
+            @if ($errors->any())<div class="alert alert-danger"><strong>Please review the following fields:</strong><ul style="margin:8px 0 0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+            <div class="sd-help" style="margin-bottom:18px"><i class="fa fa-info-circle"></i> Choose the category that best matches your issue. Your request will be sent to the appropriate team and transferred if needed.</div>
             <form method="POST" action="{{ route('service-desk.requests.store') }}" enctype="multipart/form-data">
                 @csrf
                 <div class="sd-grid">
                     <div class="sd-field">
-                        <label for="service_category_id">Kategori bantuan <span class="text-danger">*</span></label>
+                        <label for="service_category_id">Support category <span class="text-danger">*</span></label>
                         <select class="form-control" id="service_category_id" name="service_category_id" required>
-                            <option value="">Pilih kategori</option>
+                            <option value="">Select a category</option>
                             @foreach ($categories as $category)
                                 <option value="{{ $category->id }}" @selected(old('service_category_id') == $category->id)>{{ $category->name }}{{ $category->parent ? ' · ' . $category->parent->name : '' }}</option>
                             @endforeach
                         </select>
                     </div>
                     <div class="sd-field">
-                        <label for="requested_priority">Seberapa mendesak? <span class="text-danger">*</span></label>
+                        <label for="requested_priority">How urgent is it? <span class="text-danger">*</span></label>
                         <select class="form-control" id="requested_priority" name="requested_priority" required>
-                            <option value="low" @selected(old('requested_priority') === 'low')>Rendah — masih bisa menunggu</option>
-                            <option value="medium" @selected(old('requested_priority', 'medium') === 'medium')>Normal — menghambat pekerjaan</option>
-                            <option value="high" @selected(old('requested_priority') === 'high')>Tinggi — menghambat banyak orang</option>
-                            <option value="critical" @selected(old('requested_priority') === 'critical')>Kritis — operasional berhenti</option>
+                            <option value="low" @selected(old('requested_priority') === 'low')>Low — can wait</option>
+                            <option value="medium" @selected(old('requested_priority', 'medium') === 'medium')>Normal — affects work</option>
+                            <option value="high" @selected(old('requested_priority') === 'high')>High — affects many people</option>
+                            <option value="critical" @selected(old('requested_priority') === 'critical')>Critical — operations have stopped</option>
                         </select>
-                        <small class="sd-muted">Petugas akan meninjau dan mengonfirmasi prioritas.</small>
+                        <small class="sd-muted">Staff will review and confirm the priority.</small>
                     </div>
                     <div class="sd-field" style="grid-column:1/-1">
-                        <label for="subject">Ringkasan masalah <span class="text-danger">*</span></label>
-                        <input class="form-control" id="subject" name="subject" maxlength="180" required value="{{ old('subject') }}" placeholder="Contoh: Wi-Fi di ruang guru tidak tersambung">
+                        <label for="subject">Issue summary <span class="text-danger">*</span></label>
+                        <input class="form-control" id="subject" name="subject" maxlength="180" required value="{{ old('subject') }}" placeholder="Example: Wi-Fi in the staff room is not connecting">
                     </div>
                     <div class="sd-field" style="grid-column:1/-1">
-                        <label for="description">Ceritakan detailnya <span class="text-danger">*</span></label>
-                        <textarea class="form-control" id="description" name="description" required maxlength="10000" placeholder="Apa yang terjadi? Sejak kapan? Apa yang sudah dicoba?">{{ old('description') }}</textarea>
+                        <label for="description">Describe the issue <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="description" name="description" required maxlength="10000" placeholder="What happened? When did it start? What have you tried?">{{ old('description') }}</textarea>
                     </div>
                     <div class="sd-field" style="grid-column:1/-1">
-                        <label for="location_label">Lokasi (opsional)</label>
-                        <input class="form-control" id="location_label" name="location_label" maxlength="180" value="{{ old('location_label') }}" placeholder="Contoh: Gedung Secondary, lantai 2, ruang 201">
+                        <label for="location_label">Location (optional)</label>
+                        <input class="form-control" id="location_label" name="location_label" maxlength="180" value="{{ old('location_label') }}" placeholder="Example: Secondary building, floor 2, room 201">
                     </div>
                     <div class="sd-field" style="grid-column:1/-1">
-                        <label for="attachments">Foto pendukung (opsional)</label>
+                        <label for="attachments">Supporting photos (optional)</label>
                         <input class="form-control" style="padding:8px 10px" type="file" id="attachments" name="attachments[]" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
-                        <small class="sd-muted">Pilih satu atau beberapa gambar. Maksimal 5 MB untuk setiap gambar. Format: JPG, PNG, WEBP, atau GIF.</small>
+                        <small class="sd-muted">Choose one or more images. Maximum 5 MB per image. Formats: JPG, PNG, WEBP, or GIF.</small>
                         <div id="attachment-preview" class="sd-attachment-previews" aria-live="polite"></div>
                     </div>
                 </div>
-                <div class="text-right" style="margin-top:20px"><a class="btn btn-default sd-secondary" href="{{ route('service-desk.index') }}">Batal</a> <button type="submit" class="btn sd-action"><i class="fa fa-paper-plane"></i> Kirim request</button></div>
+                <div class="text-right" style="margin-top:20px"><a class="btn btn-default sd-secondary" href="{{ route('service-desk.index') }}">Cancel</a> <button type="submit" class="btn sd-action"><i class="fa fa-paper-plane"></i> Submit request</button></div>
             </form>
         </div>
     </div>
@@ -79,7 +79,7 @@
             if (file.type.startsWith('image/')) {
                 const image = document.createElement('img');
                 image.src = URL.createObjectURL(file);
-                image.alt = `Pratinjau ${file.name}`;
+                image.alt = `Preview ${file.name}`;
                 attachmentPreviewUrls.push(image.src);
                 card.appendChild(image);
             }
@@ -97,15 +97,15 @@
             if (file.size > 5 * 1024 * 1024) {
                 const warning = document.createElement('div');
                 warning.className = 'sd-attachment-size sd-attachment-invalid';
-                warning.textContent = 'Melebihi batas 5 MB';
+                warning.textContent = 'Exceeds the 5 MB limit';
                 card.appendChild(warning);
             }
 
             const removeButton = document.createElement('button');
             removeButton.type = 'button';
             removeButton.className = 'sd-attachment-remove';
-            removeButton.textContent = 'Hapus gambar';
-            removeButton.setAttribute('aria-label', `Hapus ${file.name} dari lampiran`);
+            removeButton.textContent = 'Remove image';
+            removeButton.setAttribute('aria-label', `Remove ${file.name} from attachments`);
             removeButton.addEventListener('click', () => {
                 selectedAttachments.splice(index, 1);
                 const transfer = new DataTransfer();

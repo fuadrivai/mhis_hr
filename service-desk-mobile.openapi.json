@@ -1,0 +1,511 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "MHIS Service Desk Mobile API",
+    "version": "1.0.0",
+    "description": "Set server URL to the application's base URL. Send Accept: application/json. Employee and staff endpoints use the existing login session. Parent endpoints are public but tracking tokens are secrets. Apply the application migrations before use."
+  },
+  "servers": [
+    { "url": "/", "description": "Current application origin" }
+  ],
+  "tags": [
+    { "name": "Authentication" },
+    { "name": "Employee" },
+    { "name": "Parent" },
+    { "name": "Service Desk Staff" }
+  ],
+  "paths": {
+    "/api/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Log in for an employee session",
+        "description": "Use the returned authorization.token verbatim as the Authorization header. It already includes the lowercase bearer prefix.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password", "device", "device_id"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "example": "employee@example.com" },
+                  "password": { "type": "string", "format": "password" },
+                  "device": { "type": "string", "example": "android" },
+                  "device_id": { "type": "string", "example": "mobile-device-id" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login succeeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "success" },
+                    "user": { "type": "object", "description": "User and roles." },
+                    "authorization": {
+                      "type": "object",
+                      "properties": {
+                        "token": { "type": "string", "example": "bearer <session-token>" },
+                        "type": { "type": "string", "example": "bearer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Invalid credentials" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/service-desk/categories": {
+      "get": {
+        "tags": ["Employee"],
+        "summary": "List active categories available to employees",
+        "security": [{ "SessionAuthorization": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Categories" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/service-desk/requests": {
+      "get": {
+        "tags": ["Employee"],
+        "summary": "List requests created by the logged-in user",
+        "description": "Returns a Laravel paginator ordered newest first, 20 per page. The session determines the requester.",
+        "security": [{ "SessionAuthorization": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Page" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/RequestPage" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "tags": ["Employee"],
+        "summary": "Create an employee request",
+        "description": "Requires an active employee profile and an active employee-enabled category. Use multipart/form-data with attachments[] for image uploads; JSON can be used without attachments.",
+        "security": [{ "SessionAuthorization": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/EmployeeCreate" } },
+            "multipart/form-data": { "schema": { "$ref": "#/components/schemas/EmployeeCreateMultipart" } }
+          }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/RequestObject" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/service-desk/requests/{id}": {
+      "get": {
+        "tags": ["Employee"],
+        "summary": "View request detail",
+        "description": "Available to the requester, current department staff, or admin. Internal comments are visible only to authorized staff.",
+        "security": [{ "SessionAuthorization": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/RequestId" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/RequestObject" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/service-desk/requests/{id}/attachments/{attachment}": {
+      "get": {
+        "tags": ["Employee"],
+        "summary": "Download an attachment",
+        "description": "Requires permission to view the request. The attachment must belong to the request.",
+        "security": [{ "SessionAuthorization": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "attachment", "in": "path", "required": true, "schema": { "type": "integer" }, "description": "Attachment ID from request detail." }
+        ],
+        "responses": {
+          "200": { "description": "Image bytes with the stored MIME type.", "content": { "image/*": { "schema": { "type": "string", "format": "binary" } } } },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/service-desk/public/categories": {
+      "get": {
+        "tags": ["Parent"],
+        "summary": "List active categories available to parents",
+        "description": "Rate limit: 60 requests per minute.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Categories" },
+          "429": { "$ref": "#/components/responses/RateLimit" }
+        }
+      }
+    },
+    "/api/service-desk/public/branches": {
+      "get": {
+        "tags": ["Parent"],
+        "summary": "List active branches",
+        "description": "Rate limit: 60 requests per minute.",
+        "responses": {
+          "200": {
+            "description": "Active branches",
+            "content": { "application/json": { "schema": { "type": "object", "properties": {
+              "data": { "type": "array", "items": { "$ref": "#/components/schemas/IdName" } }
+            } }, "example": { "data": [{ "id": 1, "name": "School" }] } } }
+          },
+          "429": { "$ref": "#/components/responses/RateLimit" }
+        }
+      }
+    },
+    "/api/service-desk/public/requests": {
+      "post": {
+        "tags": ["Parent"],
+        "summary": "Create a parent request",
+        "description": "No employee login is required. Provide an email or phone. The category must be active and parent-enabled. Rate limit: 5 requests per minute. Save the secret tracking token securely; it is returned only once. portal_username is unverified and is not proof of identity.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ParentCreate" } } } },
+        "responses": {
+          "201": {
+            "description": "Created; save the tracking token for this specific request.",
+            "content": { "application/json": { "schema": { "type": "object", "properties": {
+              "message": { "type": "string" },
+              "data": { "type": "object", "properties": {
+                "ticket_number": { "type": "string", "example": "SD-2026-000001" },
+                "status": { "$ref": "#/components/schemas/Status" },
+                "tracking_token": { "type": "string", "description": "Secret 48-character token, shown only at creation.", "example": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV" }
+              } }
+            } } } }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimit" }
+        }
+      }
+    },
+    "/api/service-desk/public/requests/lookup": {
+      "post": {
+        "tags": ["Parent"],
+        "summary": "Find parent requests using username and tracking tokens",
+        "description": "Returns only matching parent requests whose tokens are supplied. A username alone is not sufficient. A client must retain every request's token; account-wide discovery without tokens requires verified portal authentication. Requests created without a username cannot be found here. Rate limit: 10 requests per minute.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["portal_username", "tracking_tokens"],
+            "properties": {
+              "portal_username": { "type": "string", "maxLength": 150, "example": "parent-example" },
+              "tracking_tokens": { "type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true,
+                "items": { "type": "string", "minLength": 40, "maxLength": 80 },
+                "example": ["abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuv"] }
+            }
+          } } }
+        },
+        "responses": {
+          "200": { "description": "Matching request summaries; an unmatched username or token yields an empty data array.",
+            "content": { "application/json": { "schema": { "type": "object", "properties": {
+              "data": { "type": "array", "items": { "$ref": "#/components/schemas/ParentSummary" } }
+            } } } } },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimit" }
+        }
+      }
+    },
+    "/api/service-desk/public/requests/{token}": {
+      "get": {
+        "tags": ["Parent"],
+        "summary": "View parent request by tracking token",
+        "description": "The token is a secret, not the ticket number. Internal notes are excluded. Avoid recording token-bearing URLs in client logs. Rate limit: 30 requests per minute.",
+        "parameters": [{ "$ref": "#/components/parameters/TrackingToken" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ParentDetail" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimit" }
+        }
+      }
+    },
+    "/api/service-desk/public/requests/{token}/comments": {
+      "post": {
+        "tags": ["Parent"],
+        "summary": "Add a parent reply",
+        "description": "Closed or cancelled requests do not accept replies. Rate limit: 10 requests per minute.",
+        "parameters": [{ "$ref": "#/components/parameters/TrackingToken" }],
+        "requestBody": { "$ref": "#/components/requestBodies/ParentComment" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/ParentDetail" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimit" }
+        }
+      }
+    },
+    "/api/service-desk/inbox": {
+      "get": {
+        "tags": ["Service Desk Staff"],
+        "summary": "List active requests in the staff inbox",
+        "description": "Admin sees all departments; other staff see their active departments. Sorted by priority then oldest first. Paginated, 20 per page.",
+        "security": [{ "SessionAuthorization": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Page" }],
+        "responses": { "200": { "$ref": "#/components/responses/RequestPage" }, "403": { "$ref": "#/components/responses/Forbidden" } }
+      }
+    },
+    "/api/service-desk/departments": {
+      "get": {
+        "tags": ["Service Desk Staff"],
+        "summary": "List active departments",
+        "security": [{ "SessionAuthorization": [] }],
+        "responses": {
+          "200": { "description": "Departments", "content": { "application/json": { "schema": { "type": "object", "properties": {
+            "data": { "type": "array", "items": { "$ref": "#/components/schemas/Department" } }
+          } } } } },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/service-desk/departments/{department}/members": {
+      "get": {
+        "tags": ["Service Desk Staff"],
+        "summary": "List active members of a department",
+        "security": [{ "SessionAuthorization": [] }],
+        "parameters": [{ "name": "department", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": {
+          "200": { "description": "Member user IDs and names", "content": { "application/json": { "schema": { "type": "object", "properties": {
+            "data": { "type": "array", "items": { "type": "object", "properties": {
+              "user_id": { "type": "integer" }, "name": { "type": "string", "nullable": true }
+            } } }
+          } } } } },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/service-desk/requests/{id}/status": {
+      "post": {
+        "tags": ["Service Desk Staff"],
+        "summary": "Change a request status",
+        "description": "Requires management permission for the current department or admin.",
+        "security": [{ "SessionAuthorization": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/RequestId" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["status"], "properties": {
+            "status": { "$ref": "#/components/schemas/Status" },
+            "note": { "type": "string", "nullable": true, "maxLength": 2000 }
+          }
+        } } } },
+        "responses": { "200": { "$ref": "#/components/responses/RequestObject" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "422": { "$ref": "#/components/responses/ValidationError" } }
+      }
+    },
+    "/api/service-desk/requests/{id}/priority": {
+      "post": {
+        "tags": ["Service Desk Staff"],
+        "summary": "Verify request priority",
+        "description": "Requires management permission for the current department or admin.",
+        "security": [{ "SessionAuthorization": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/RequestId" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["priority"], "properties": { "priority": { "$ref": "#/components/schemas/Priority" } }
+        } } } },
+        "responses": { "200": { "$ref": "#/components/responses/RequestObject" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "422": { "$ref": "#/components/responses/ValidationError" } }
+      }
+    },
+    "/api/service-desk/requests/{id}/transfer": {
+      "post": {
+        "tags": ["Service Desk Staff"],
+        "summary": "Transfer or assign a request",
+        "description": "Requires management permission for the current department or admin. A reason is required when changing departments. Assigned users must be active members of the destination department. When assigned_user_ids is present it takes precedence over assigned_user_id; an empty array clears assignments.",
+        "security": [{ "SessionAuthorization": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/RequestId" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["service_department_id"], "properties": {
+            "service_department_id": { "type": "integer", "example": 1 },
+            "assigned_user_ids": { "type": "array", "nullable": true, "uniqueItems": true, "items": { "type": "integer" }, "example": [2, 3] },
+            "assigned_user_id": { "type": "integer", "nullable": true, "description": "Legacy single-assignee field." },
+            "reason": { "type": "string", "nullable": true, "maxLength": 2000 }
+          }
+        } } } },
+        "responses": { "200": { "$ref": "#/components/responses/RequestObject" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "422": { "$ref": "#/components/responses/ValidationError" } }
+      }
+    },
+    "/api/service-desk/requests/{id}/comments": {
+      "post": {
+        "tags": ["Service Desk Staff"],
+        "summary": "Add a staff reply or internal note",
+        "description": "Requires management permission for the current department or admin. Internal notes are not returned to parent or employee requesters.",
+        "security": [{ "SessionAuthorization": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/RequestId" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["body"], "properties": {
+            "body": { "type": "string", "maxLength": 5000, "example": "We are looking into this." },
+            "is_internal": { "type": "boolean", "nullable": true, "example": false }
+          }
+        } } } },
+        "responses": {
+          "200": { "description": "Comment added", "content": { "application/json": { "example": { "message": "Comment added." } } } },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "SessionAuthorization": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "Paste authorization.token exactly as returned by POST /api/login, including lowercase 'bearer '."
+      }
+    },
+    "parameters": {
+      "Page": { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+      "RequestId": { "name": "id", "in": "path", "required": true, "description": "Numeric service request ID.", "schema": { "type": "integer", "example": 1 } },
+      "TrackingToken": { "name": "token", "in": "path", "required": true, "description": "Secret token returned on parent request creation.", "schema": { "type": "string" } }
+    },
+    "schemas": {
+      "Priority": { "type": "string", "enum": ["low", "medium", "high", "critical"], "example": "medium" },
+      "Status": { "type": "string", "enum": ["open", "in_progress", "on_hold", "resolved", "closed", "cancelled", "reopened"], "example": "open" },
+      "IdName": { "type": "object", "properties": { "id": { "type": "integer", "example": 1 }, "name": { "type": "string", "example": "Support" } } },
+      "Department": { "type": "object", "properties": {
+        "id": { "type": "integer", "example": 1 }, "name": { "type": "string", "example": "IT Support" }, "code": { "type": "string", "example": "IT" }
+      } },
+      "Category": {
+        "type": "object",
+        "description": "Category model. The parent relation may be null; other model fields are also returned.",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "name": { "type": "string", "example": "IT Support" },
+          "description": { "type": "string", "nullable": true },
+          "parent_id": { "type": "integer", "nullable": true },
+          "default_department_id": { "type": "integer", "nullable": true },
+          "allow_parent": { "type": "boolean" },
+          "allow_employee": { "type": "boolean" },
+          "is_active": { "type": "boolean" },
+          "sort_order": { "type": "integer" },
+          "parent": { "type": "object", "nullable": true }
+        }
+      },
+      "EmployeeCreate": {
+        "type": "object",
+        "required": ["service_category_id", "subject", "description", "requested_priority"],
+        "properties": {
+          "service_category_id": { "type": "integer", "example": 1 },
+          "subject": { "type": "string", "maxLength": 180, "example": "Cannot access email" },
+          "description": { "type": "string", "maxLength": 10000, "example": "Please help me access my email." },
+          "requested_priority": { "$ref": "#/components/schemas/Priority" },
+          "location_label": { "type": "string", "nullable": true, "maxLength": 180, "example": "Main office" }
+        }
+      },
+      "EmployeeCreateMultipart": {
+        "allOf": [
+          { "$ref": "#/components/schemas/EmployeeCreate" },
+          { "type": "object", "properties": {
+            "attachments[]": { "type": "array", "description": "Images: jpg, jpeg, png, webp, gif; at most 5 MB each.", "items": { "type": "string", "format": "binary" } }
+          } }
+        ]
+      },
+      "ParentCreate": {
+        "type": "object",
+        "required": ["requester_name", "branch_id", "service_category_id", "subject", "description"],
+        "description": "At least one of requester_email or requester_phone is required. The server defaults parent priority to medium.",
+        "properties": {
+          "portal_username": { "type": "string", "nullable": true, "maxLength": 150, "example": "parent-example" },
+          "requester_name": { "type": "string", "maxLength": 150, "example": "Parent Name" },
+          "requester_email": { "type": "string", "format": "email", "nullable": true, "maxLength": 190, "example": "parent@example.com" },
+          "requester_phone": { "type": "string", "nullable": true, "maxLength": 50, "example": "08123456789" },
+          "student_name": { "type": "string", "nullable": true, "maxLength": 150 },
+          "student_class": { "type": "string", "nullable": true, "maxLength": 100 },
+          "branch_id": { "type": "integer", "example": 1 },
+          "service_category_id": { "type": "integer", "example": 1 },
+          "subject": { "type": "string", "maxLength": 180, "example": "Question about school" },
+          "description": { "type": "string", "maxLength": 10000, "example": "Please help with my question." },
+          "location_label": { "type": "string", "nullable": true, "maxLength": 180 }
+        }
+      },
+      "ServiceRequest": {
+        "type": "object",
+        "description": "Representative fields; the server also returns other request model attributes. Detail loads comments, attachments and histories. Staff may see additional fields and internal comments.",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "ticket_number": { "type": "string", "example": "SD-2026-000001" },
+          "requester_type": { "type": "string", "enum": ["employee", "parent"] },
+          "service_category_id": { "type": "integer" },
+          "service_department_id": { "type": "integer", "nullable": true },
+          "subject": { "type": "string" },
+          "description": { "type": "string" },
+          "requested_priority": { "$ref": "#/components/schemas/Priority" },
+          "priority": { "$ref": "#/components/schemas/Priority" },
+          "status": { "$ref": "#/components/schemas/Status" },
+          "category": { "$ref": "#/components/schemas/Category" },
+          "department": { "type": "object", "nullable": true, "description": "Department model." },
+          "assigned_users": { "type": "array", "items": { "type": "object" }, "description": "Loaded on detail and staff update responses." },
+          "comments": { "type": "array", "items": { "type": "object" }, "description": "Loaded on detail." },
+          "histories": { "type": "array", "items": { "type": "object" }, "description": "Loaded on detail." },
+          "attachments": { "type": "array", "items": { "$ref": "#/components/schemas/Attachment" }, "description": "Loaded on creation and detail." },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Attachment": { "type": "object", "properties": {
+        "id": { "type": "integer" }, "service_request_id": { "type": "integer" }, "original_name": { "type": "string" },
+        "mime_type": { "type": "string" }, "file_size": { "type": "integer", "description": "Bytes." }
+      } },
+      "ParentSummary": { "type": "object", "properties": {
+        "id": { "type": "integer" }, "ticket_number": { "type": "string" }, "status": { "$ref": "#/components/schemas/Status" },
+        "priority": { "$ref": "#/components/schemas/Priority" }, "subject": { "type": "string" },
+        "service_category_id": { "type": "integer" }, "service_department_id": { "type": "integer", "nullable": true },
+        "category": { "$ref": "#/components/schemas/IdName" }, "department": { "type": "object", "nullable": true, "properties": {
+          "id": { "type": "integer" }, "name": { "type": "string" }
+        } }, "created_at": { "type": "string", "format": "date-time" }, "updated_at": { "type": "string", "format": "date-time" }
+      } },
+      "ParentDetail": { "type": "object", "properties": {
+        "ticket_number": { "type": "string", "example": "SD-2026-000001" }, "status": { "$ref": "#/components/schemas/Status" },
+        "priority": { "$ref": "#/components/schemas/Priority" }, "subject": { "type": "string" }, "description": { "type": "string" },
+        "category": { "type": "string", "nullable": true }, "department": { "type": "string", "nullable": true },
+        "created_at": { "type": "string", "format": "date-time" }, "updated_at": { "type": "string", "format": "date-time" },
+        "comments": { "type": "array", "items": { "type": "object", "properties": {
+          "author": { "type": "string" }, "message": { "type": "string" }, "created_at": { "type": "string", "format": "date-time" }
+        } } },
+        "history": { "type": "array", "items": { "type": "object", "properties": {
+          "event": { "type": "string" }, "from": { "type": "string", "nullable": true }, "to": { "type": "string", "nullable": true },
+          "created_at": { "type": "string", "format": "date-time" }
+        } } }
+      } }
+    },
+    "requestBodies": {
+      "ParentComment": { "required": true, "content": { "application/json": { "schema": {
+        "type": "object", "required": ["body"], "properties": { "body": { "type": "string", "maxLength": 5000, "example": "Thank you for the update." } }
+      } } } }
+    },
+    "responses": {
+      "Categories": { "description": "Available categories", "content": { "application/json": { "schema": {
+        "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Category" } } }
+      } } } },
+      "RequestObject": { "description": "Request object wrapped in data", "content": { "application/json": { "schema": {
+        "type": "object", "properties": { "data": { "$ref": "#/components/schemas/ServiceRequest" } }
+      } } } },
+      "RequestPage": { "description": "Laravel paginated request list", "content": { "application/json": { "schema": {
+        "type": "object", "properties": {
+          "current_page": { "type": "integer", "example": 1 }, "data": { "type": "array", "items": { "$ref": "#/components/schemas/ServiceRequest" } },
+          "last_page": { "type": "integer", "example": 1 }, "per_page": { "type": "integer", "example": 20 }, "total": { "type": "integer", "example": 1 }
+        }
+      } } } },
+      "ParentDetail": { "description": "Public request detail and visible comments/history", "content": { "application/json": { "schema": {
+        "type": "object", "properties": { "data": { "$ref": "#/components/schemas/ParentDetail" } }
+      } } } },
+      "Forbidden": { "description": "Missing or invalid session, inactive employee, or insufficient permission (HTTP 403).", "content": { "application/json": { "example": { "message": "Forbidden" } } } },
+      "NotFound": { "description": "Request, token, resource, or eligible category not found (HTTP 404)." },
+      "ValidationError": { "description": "Invalid input or operation (HTTP 422). Validation errors can include a message and field-specific errors.", "content": {
+        "application/json": { "example": { "message": "The subject field is required.", "errors": { "subject": ["The subject field is required."] } } }
+      } },
+      "RateLimit": { "description": "Too many requests (HTTP 429); retry later." }
+    }
+  }
+}

@@ -32,6 +32,8 @@ class ServiceDeskImplement implements ServiceDeskService
 
         if ($requesterType === 'parent') {
             $query->where('allow_parent', true);
+        } elseif ($requesterType === 'employee') {
+            $query->where('allow_employee', true);
         }
 
         return $query->get();
@@ -103,6 +105,7 @@ class ServiceDeskImplement implements ServiceDeskService
                 'default_department_id' => $data['default_department_id'] ?? null,
                 'parent_id' => $data['parent_id'] ?? null,
                 'allow_parent' => (bool) ($data['allow_parent'] ?? false),
+                'allow_employee' => (bool) ($data['allow_employee'] ?? true),
                 'is_active' => true,
                 'sort_order' => (int) ($data['sort_order'] ?? 0),
             ]);
@@ -126,6 +129,7 @@ class ServiceDeskImplement implements ServiceDeskService
         $category->update([
             'default_department_id' => $data['default_department_id'] ?? null,
             'allow_parent' => (bool) ($data['allow_parent'] ?? false),
+            'allow_employee' => (bool) ($data['allow_employee'] ?? false),
             'is_active' => (bool) ($data['is_active'] ?? false),
             'sort_order' => (int) ($data['sort_order'] ?? $category->sort_order),
         ]);
@@ -182,6 +186,7 @@ class ServiceDeskImplement implements ServiceDeskService
 
         $category = ServiceCategory::query()
             ->where('is_active', true)
+            ->where('allow_employee', true)
             ->findOrFail((int) $data['service_category_id']);
 
         $branchId = $employee->employment?->branch_id;
@@ -230,6 +235,7 @@ class ServiceDeskImplement implements ServiceDeskService
 
         $request = $this->createRequest([
             'requester_type' => 'parent',
+            'portal_username' => $data['portal_username'] ?? null,
             'requester_name' => $data['requester_name'],
             'requester_email' => $data['requester_email'] ?? null,
             'requester_phone' => $data['requester_phone'] ?? null,
@@ -455,6 +461,17 @@ class ServiceDeskImplement implements ServiceDeskService
                 ->whereIn('event', ['status_changed', 'transferred', 'priority_changed'])
                 ->latest(),
         ])->makeHidden(['requester_name', 'requester_email', 'requester_phone', 'student_name', 'student_class']);
+    }
+
+    public function parentRequestsByTokens(string $portalUsername, array $trackingTokens): Collection
+    {
+        return ServiceRequest::query()
+            ->where('requester_type', 'parent')
+            ->where('portal_username', $portalUsername)
+            ->whereIn('tracking_token_hash', array_map(fn ($token) => hash('sha256', $token), $trackingTokens))
+            ->with(['category:id,name', 'department:id,name'])
+            ->latest()
+            ->get(['id', 'ticket_number', 'status', 'priority', 'subject', 'service_category_id', 'service_department_id', 'created_at', 'updated_at']);
     }
 
     private function createRequest(array $data, ?User $actor = null): ServiceRequest

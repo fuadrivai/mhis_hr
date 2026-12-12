@@ -24,15 +24,34 @@ class ServiceDeskController extends Controller
     public function index()
     {
         return view('service-desk.index', [
-            'title' => 'Service Desk - Request Saya',
+            'title' => 'Service Desk - My Requests',
             'requests' => $this->serviceDesk->myRequestsQuery(request()->user())->paginate(15),
         ]);
+    }
+
+    public function apiDocumentation()
+    {
+        return response()->view('service-desk.api-docs')
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function apiSpecification()
+    {
+        $specification = json_decode(
+            file_get_contents(base_path('service-desk-mobile.openapi.json')),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+        $specification['servers'] = [['url' => url('/')]];
+
+        return response()->json($specification)->header('Cache-Control', 'private, no-store');
     }
 
     public function create()
     {
         return view('service-desk.create', [
-            'title' => 'Service Desk - Buat Request',
+            'title' => 'Service Desk - New Request',
             'categories' => $this->serviceDesk->categories(),
         ]);
     }
@@ -56,7 +75,7 @@ class ServiceDeskController extends Controller
         );
 
         return redirect()->route('service-desk.requests.show', $serviceRequest)
-            ->with('success', 'Request berhasil dikirim.');
+            ->with('success', 'Request submitted successfully.');
     }
 
     public function show(ServiceRequest $serviceRequest)
@@ -94,7 +113,7 @@ class ServiceDeskController extends Controller
     public function inbox()
     {
         return view('service-desk.inbox', [
-            'title' => 'Service Desk - Antrean Petugas',
+            'title' => 'Service Desk - Staff Inbox',
             'requests' => $this->serviceDesk->inboxQuery(request()->user())->paginate(20),
         ]);
     }
@@ -119,7 +138,7 @@ class ServiceDeskController extends Controller
             ->values();
 
         return view('service-desk.settings', array_merge($data, [
-            'title' => 'Service Desk - Pengaturan',
+            'title' => 'Service Desk - Settings',
         ]));
     }
 
@@ -136,7 +155,7 @@ class ServiceDeskController extends Controller
             ->all();
         $this->serviceDesk->createDepartmentWithMembers($request->user(), $data, $members);
 
-        return back()->with('success', 'Departemen dan petugas berhasil ditambahkan.');
+        return back()->with('success', 'Department and staff added successfully.');
     }
 
     public function storeCategory(Request $request)
@@ -148,13 +167,14 @@ class ServiceDeskController extends Controller
             'parent_id' => ['nullable', 'integer', 'exists:service_categories,id'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:65535'],
             'allow_parent' => ['nullable', 'boolean'],
+            'allow_employee' => ['nullable', 'boolean'],
             'route_branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'route_organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
             'route_department_id' => ['nullable', 'integer', 'exists:service_departments,id', 'required_with:route_branch_id,route_organization_id'],
         ]);
         $this->serviceDesk->createCategory($request->user(), $data);
 
-        return back()->with('success', 'Kategori berhasil dibuat.');
+        return back()->with('success', 'Category created successfully.');
     }
 
     public function updateCategory(Request $request, ServiceCategory $category)
@@ -163,11 +183,12 @@ class ServiceDeskController extends Controller
             'default_department_id' => ['nullable', 'integer', 'exists:service_departments,id'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:65535'],
             'allow_parent' => ['nullable', 'boolean'],
+            'allow_employee' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
         ]);
         $this->serviceDesk->updateCategory($request->user(), $category, $data);
 
-        return back()->with('success', 'Pengaturan kategori diperbarui.');
+        return back()->with('success', 'Category settings updated.');
     }
 
     public function storeRoutingRule(Request $request)
@@ -180,14 +201,14 @@ class ServiceDeskController extends Controller
         ]);
         $this->serviceDesk->saveRoutingRule($request->user(), $data);
 
-        return back()->with('success', 'Aturan routing berhasil disimpan.');
+        return back()->with('success', 'Routing rule saved successfully.');
     }
 
     public function deleteRoutingRule(Request $request, ServiceRoutingRule $rule)
     {
         $this->serviceDesk->deleteRoutingRule($request->user(), $rule);
 
-        return back()->with('success', 'Aturan routing dihapus.');
+        return back()->with('success', 'Routing rule deleted.');
     }
 
     public function saveDepartmentMembers(Request $request, ServiceDepartment $department)
@@ -202,7 +223,7 @@ class ServiceDeskController extends Controller
             collect($data['user_ids'] ?? [])->map(fn ($id) => ['user_id' => $id])->all()
         );
 
-        return back()->with('success', 'Anggota departemen berhasil diperbarui.');
+        return back()->with('success', 'Department members updated successfully.');
     }
 
     public function updateStatus(Request $request, ServiceRequest $serviceRequest)
@@ -214,7 +235,7 @@ class ServiceDeskController extends Controller
 
         $this->serviceDesk->changeStatus($serviceRequest, $request->user(), $data['status'], $data['note'] ?? null);
 
-        return back()->with('success', 'Status request diperbarui.');
+        return back()->with('success', 'Request status updated.');
     }
 
     public function transfer(Request $request, ServiceRequest $serviceRequest)
@@ -242,7 +263,7 @@ class ServiceDeskController extends Controller
             ? redirect()->route('service-desk.requests.show', $serviceRequest)
             : redirect()->route('service-desk.inbox');
 
-        return $destination->with('success', 'Request berhasil dialihkan.');
+        return $destination->with('success', 'Request assigned or transferred successfully.');
     }
 
     public function verifyPriority(Request $request, ServiceRequest $serviceRequest)
@@ -250,7 +271,7 @@ class ServiceDeskController extends Controller
         $data = $request->validate(['priority' => ['required', 'in:' . implode(',', array_keys(ServiceRequest::PRIORITIES))]]);
         $this->serviceDesk->verifyPriority($serviceRequest, $request->user(), $data['priority']);
 
-        return back()->with('success', 'Prioritas request diperbarui.');
+        return back()->with('success', 'Request priority updated.');
     }
 
     public function comment(Request $request, ServiceRequest $serviceRequest)
@@ -268,7 +289,7 @@ class ServiceDeskController extends Controller
             (bool) ($data['is_internal'] ?? false)
         );
 
-        return back()->with('success', 'Pesan berhasil ditambahkan.');
+        return back()->with('success', 'Message added successfully.');
     }
 
     public function downloadAttachment(ServiceRequest $serviceRequest, ServiceRequestAttachment $attachment)
@@ -348,6 +369,6 @@ class ServiceDeskController extends Controller
         $this->serviceDesk->addParentComment($token, $data['body']);
 
         return redirect()->route('service-desk.parent.track', ['token' => $token])
-            ->with('success', 'Pesan berhasil dikirim.');
+            ->with('success', 'Message sent successfully.');
     }
 }

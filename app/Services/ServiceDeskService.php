@@ -57,4 +57,6 @@ interface ServiceDeskService
     public function addParentComment(string $trackingToken, string $body): ServiceRequest;
 
     public function publicTracking(string $trackingToken): ?ServiceRequest;
+
+    public function parentRequestsByTokens(string $portalUsername, array $trackingTokens): Collection;
 }

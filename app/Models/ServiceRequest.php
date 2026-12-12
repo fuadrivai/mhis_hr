@@ -25,7 +25,7 @@ class ServiceRequest extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['tracking_token_hash'];
+    protected $hidden = ['tracking_token_hash', 'portal_username'];
 
     protected $casts = [
         'resolved_at' => 'datetime',

@@ -62,6 +62,7 @@ Route::name('api.')->group(function () {
         Route::get('categories', [ServiceDeskApiController::class, 'publicCategories'])->middleware('throttle:60,1');
         Route::get('branches', [ServiceDeskApiController::class, 'publicBranches'])->middleware('throttle:60,1');
         Route::post('requests', [ServiceDeskApiController::class, 'publicStore'])->middleware('throttle:5,1');
+        Route::post('requests/lookup', [ServiceDeskApiController::class, 'publicLookup'])->middleware('throttle:10,1');
         Route::get('requests/{token}', [ServiceDeskApiController::class, 'publicTrack'])->middleware('throttle:30,1');
         Route::post('requests/{token}/comments', [ServiceDeskApiController::class, 'publicComment'])->middleware('throttle:10,1');
     });
@@ -118,7 +119,7 @@ Route::name('api.')->group(function () {
             Route::resource('/', AttendanceApiController::class)->parameters(['' => 'attendance']);
         });
 
-        Route::prefix('service-desk')->name('service-desk.')->group(function () {
+        Route::prefix('service-desk')->middleware(ResolveVisitorApiUser::class)->name('service-desk.')->group(function () {
             Route::get('categories', [ServiceDeskApiController::class, 'categories'])->name('categories');
             Route::get('requests', [ServiceDeskApiController::class, 'index'])->name('requests.index');
             Route::post('requests', [ServiceDeskApiController::class, 'store'])->name('requests.store');

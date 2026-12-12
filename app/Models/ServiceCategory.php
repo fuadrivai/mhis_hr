@@ -10,6 +10,7 @@ class ServiceCategory extends Model
 
     protected $casts = [
         'allow_parent' => 'boolean',
+        'allow_employee' => 'boolean',
         'is_active' => 'boolean',
     ];
 

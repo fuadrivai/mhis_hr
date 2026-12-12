@@ -726,6 +726,8 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
         });
         Route::prefix('service-desk')->name('service-desk.')->group(function () {
             Route::get('/', [ServiceDeskController::class, 'index'])->name('index');
+            Route::get('api-docs', [ServiceDeskController::class, 'apiDocumentation'])->name('api-docs');
+            Route::get('api-docs/openapi.json', [ServiceDeskController::class, 'apiSpecification'])->name('api-docs.specification');
             Route::get('settings', [ServiceDeskController::class, 'settings'])->name('settings');
             Route::post('settings/departments', [ServiceDeskController::class, 'storeDepartment'])->name('settings.departments.store');
             Route::post('settings/departments/{department}/members', [ServiceDeskController::class, 'saveDepartmentMembers'])->whereNumber('department')->name('settings.members.store');

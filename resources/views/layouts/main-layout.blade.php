@@ -83,24 +83,29 @@
                                     <ul class="nav child_menu"
                                         style="display: {{ Request::is('service-desk*') ? 'block' : 'none' }}">
                                         <li class="{{ request()->routeIs('service-desk.requests.create') ? 'current-page' : '' }}">
-                                            <a href="{{ route('service-desk.requests.create') }}">Buat Request</a>
+                                            <a href="{{ route('service-desk.requests.create') }}">New Request</a>
                                         </li>
                                         <li class="{{ request()->routeIs('service-desk.index') || request()->routeIs('service-desk.requests.show') ? 'current-page' : '' }}">
-                                            <a href="{{ route('service-desk.index') }}">Request Saya</a>
+                                            <a href="{{ route('service-desk.index') }}">My Requests</a>
                                         </li>
                                         @if (auth()->user()->canAccessServiceDeskInbox())
                                             <li class="{{ request()->routeIs('service-desk.inbox') ? 'current-page' : '' }}">
-                                                <a href="{{ route('service-desk.inbox') }}">Antrean Petugas</a>
+                                                <a href="{{ route('service-desk.inbox') }}">Staff Inbox</a>
                                             </li>
                                         @endif
                                         @if (auth()->user()->hasRole('admin') || auth()->user()->roles->contains('id', 1))
                                             <li class="{{ request()->routeIs('service-desk.settings*') ? 'current-page' : '' }}">
-                                                <a href="{{ route('service-desk.settings') }}">Pengaturan</a>
+                                                <a href="{{ route('service-desk.settings') }}">Settings</a>
+                                            </li>
+                                            <li class="{{ request()->routeIs('service-desk.api-docs*') ? 'current-page' : '' }}">
+                                                <a href="{{ route('service-desk.api-docs') }}">API Documentation</a>
                                             </li>
                                         @endif
-                                        <li>
-                                            <a href="{{ route('service-desk.parent.form') }}" target="_blank" rel="noopener">Form Orang Tua</a>
-                                        </li>
+                                        @if ($isAdmin || !auth()->user()->roles->contains('name', 'user') || auth()->user()->roles->contains(fn ($role) => $role->name !== 'user'))
+                                            <li>
+                                                <a href="{{ route('service-desk.parent.form') }}" target="_blank" rel="noopener">Parent Form</a>
+                                            </li>
+                                        @endif
                                     </ul>
                                 </li>
 

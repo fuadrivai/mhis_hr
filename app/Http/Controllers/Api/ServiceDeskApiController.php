@@ -38,6 +38,7 @@ class ServiceDeskApiController extends Controller
     public function publicStore(Request $request)
     {
         $data = $request->validate([
+            'portal_username' => ['nullable', 'string', 'max:150'],
             'requester_name' => ['required', 'string', 'max:150'],
             'requester_email' => ['nullable', 'email', 'max:190', 'required_without:requester_phone'],
             'requester_phone' => ['nullable', 'string', 'max:50', 'required_without:requester_email'],
@@ -67,6 +68,20 @@ class ServiceDeskApiController extends Controller
         abort_unless($request, 404);
 
         return response()->json(['data' => $this->publicData($request)]);
+    }
+
+    public function publicLookup(Request $request)
+    {
+        $data = $request->validate([
+            'portal_username' => ['required', 'string', 'max:150'],
+            'tracking_tokens' => ['required', 'array', 'min:1', 'max:100'],
+            'tracking_tokens.*' => ['required', 'string', 'min:40', 'max:80', 'distinct'],
+        ]);
+
+        return response()->json(['data' => $this->serviceDesk->parentRequestsByTokens(
+            $data['portal_username'],
+            $data['tracking_tokens']
+        )]);
     }
 
     public function publicComment(Request $request, string $token)

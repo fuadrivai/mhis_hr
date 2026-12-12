@@ -21,6 +21,43 @@ Laravel is a web application framework with expressive, elegant syntax. We belie
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Service Desk mobile API
+
+Signed-in web users can open `/service-desk/api-docs` for the interactive Swagger UI; the **Service Desk > API Documentation** menu link is shown only to admins. The UI uses locally hosted assets and the current application URL; it does not send the specification to an online validator. Use `authorization.token` from `POST /api/login` verbatim in **Authorize**, including its `bearer ` prefix. API calls in **Try it out** are real and can change application data.
+
+Swagger UI 5.36.0 assets and their licenses are included in `public/plugins/swagger-ui`; no separate asset build is needed for this page.
+
+The [OpenAPI 3 specification](service-desk-mobile.openapi.json) can also be imported into a compatible API client. Set the server to the application's base URL. Never use real credentials or tokens in untrusted hosted documentation tools.
+
+Run the application migrations before using these endpoints. Employee endpoints use the existing session header `Authorization: bearer <token>` and `Accept: application/json`. The server identifies the employee from the session; clients cannot choose another employee's requests.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/service-desk/categories` | Employee-available categories |
+| POST | `/api/service-desk/requests` | Create an employee request |
+| GET | `/api/service-desk/requests` | Paginated requests created by the authenticated employee |
+| GET | `/api/service-desk/requests/{id}` | Request detail, restricted to the requester or authorized department staff |
+| GET | `/api/service-desk/public/categories` | Parent-available categories |
+| GET | `/api/service-desk/public/branches` | Active branches |
+| POST | `/api/service-desk/public/requests` | Create a parent request without employee login |
+| POST | `/api/service-desk/public/requests/lookup` | Look up parent requests using a portal username and their tracking tokens |
+| GET | `/api/service-desk/public/requests/{tracking_token}` | Parent request detail |
+
+Employee creation accepts `service_category_id`, `subject`, `description`, `requested_priority` (`low`, `medium`, `high`, or `critical`), optional `location_label`, and optional multiple images as `attachments[]` in multipart form data (maximum 5 MB per image).
+
+Parent creation accepts `portal_username` (nullable string, maximum 150 characters), `requester_name`, `branch_id`, `service_category_id`, `subject`, `description`, and at least one of `requester_email` or `requester_phone`. Optional fields are `student_name`, `student_class`, and `location_label`. The response contains a `tracking_token` only at creation; the client must store it securely.
+
+The portal username is supplied by the caller and is **not authenticated**. It must not be used by itself as proof of ownership. For lookup, send the username and the secret token for each request to retrieve:
+
+```json
+{
+  "portal_username": "parent-example",
+  "tracking_tokens": ["<tracking-token-1>", "<tracking-token-2>"]
+}
+```
+
+The response contains only matching requests for which a valid token was supplied; missing, incorrect, or other users' tokens do not reveal requests. The array accepts 1–100 distinct tokens. Requests created without a portal username cannot be found by username but remain accessible with their individual tracking tokens. Account-wide lookup without saved tokens requires a trusted portal authentication integration.
+
 ## MHIS HUB Visitor Management
 
 The Visitor Management module provides employee invitations, host approvals, walk-in registration, a unified Security Desk for check-in/check-out, visit history, reports, and configurable visitor categories and purposes.

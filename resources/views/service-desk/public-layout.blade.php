@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,7 @@
 </head>
 <body>
     <main class="sd-public-wrap">
-        <div class="sd-public-brand"><a href="{{ route('service-desk.parent.form') }}">MHIS HUB <span style="color:#65758b;font-weight:500">/ Service Desk</span></a><a href="{{ route('service-desk.parent.track-form') }}" class="sd-public-link">Lacak request</a></div>
+        <div class="sd-public-brand"><a href="{{ route('service-desk.parent.form') }}">MHIS HUB <span style="color:#65758b;font-weight:500">/ Service Desk</span></a><a href="{{ route('service-desk.parent.track-form') }}" class="sd-public-link">Track request</a></div>
         <section class="sd-public-card">@yield('content')</section>
         <div class="sd-public-footer">MHIS HUB · Service Desk</div>
     </main>
