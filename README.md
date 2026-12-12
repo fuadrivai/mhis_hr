@@ -162,7 +162,7 @@ Filters may be combined. By default, results are ordered by visit date descendin
 }
 ```
 
-Each non-null value uses the same visit object shape as the list and detail endpoints. The endpoint uses the application's current time and selects the most recently arrived active visit for each section.
+Each non-null value uses the same visit object shape as the list and detail endpoints. The endpoint uses the application's current time and selects the most recently arrived active visit dated today for each section. Visits disappear after their visit date ends, even if their expected departure is on a later date.
 
 **Detail:** `GET /api/visitor/invitations/{id}` is accessible to the host and creator and returns `{"data": ...}`. Each list item and detail uses the same shape. `can_cancel` is false for a host who is not also the creator:
 

@@ -797,26 +797,36 @@ class VisitorMobileApiTest extends TestCase
         }
     }
 
-    public function test_home_keeps_overnight_visits_active_until_their_explicit_departure(): void
+    public function test_home_shows_visits_only_on_their_visit_date_even_with_later_departure(): void
     {
         \Illuminate\Support\Carbon::setTestNow('2026-11-18 10:00:00');
         try {
             $visitId = $this->postJson('/api/visitor/invitations', $this->invitation([
                 'visit_date' => now()->toDateString(),
                 'expected_arrival_time' => '21:00',
-                'expected_departure_date' => '2026-11-19',
+                'expected_departure_date' => '2026-12-19',
                 'expected_departure_time' => '03:00',
+                'monitor_employee_ids' => [3],
             ]), $this->headers())->assertCreated()->json('data.id');
 
-            \Illuminate\Support\Carbon::setTestNow('2026-11-19 01:00:00');
+            \Illuminate\Support\Carbon::setTestNow('2026-11-18 23:59:59');
             $this->getJson('/api/visitor/home', $this->headers())
                 ->assertOk()->assertJsonPath('monitoring.id', $visitId);
             $this->getJson('/api/visitor/home', $this->headers('host'))
                 ->assertOk()->assertJsonPath('invitation.id', $visitId);
+            $this->getJson('/api/visitor/home', $this->headers('other'))
+                ->assertOk()->assertJsonPath('monitoring.id', $visitId);
 
-            \Illuminate\Support\Carbon::setTestNow('2026-11-19 03:00:00');
-            $this->getJson('/api/visitor/home', $this->headers())
-                ->assertOk()->assertExactJson(['invitation' => null, 'monitoring' => null]);
+            foreach (['2026-11-19 00:00:00', '2026-12-12 10:00:00'] as $dateTime) {
+                \Illuminate\Support\Carbon::setTestNow($dateTime);
+                foreach (['creator', 'host', 'other'] as $user) {
+                    $this->getJson('/api/visitor/home', $this->headers($user))
+                        ->assertOk()->assertExactJson(['invitation' => null, 'monitoring' => null]);
+                }
+            }
+
+            $this->getJson('/api/visitor/monitoring?departure_after=' . rawurlencode(now()->toIso8601String()), $this->headers())
+                ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $visitId);
         } finally {
             \Illuminate\Support\Carbon::setTestNow();
         }

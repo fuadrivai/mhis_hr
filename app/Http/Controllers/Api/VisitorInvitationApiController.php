@@ -103,14 +103,15 @@ class VisitorInvitationApiController extends Controller
     {
         $employee = $this->employee($request);
         $now = now()->format('Y-m-d H:i:s');
+        $today = substr($now, 0, 10);
 
         $invitation = $this->filterActiveAt(
-            VisitorVisit::query()->where('host_employee_id', $employee->id),
+            VisitorVisit::query()->where('host_employee_id', $employee->id)->whereDate('visit_date', $today),
             $now
         )->with(['visitor', 'branch', 'host.user', 'category', 'purpose'])
             ->orderByDesc('expected_arrival_at')->orderByDesc('id')->first();
 
-        $monitoring = $this->filterActiveAt($this->monitoringVisits($request, $employee), $now)
+        $monitoring = $this->filterActiveAt($this->monitoringVisits($request, $employee)->whereDate('visit_date', $today), $now)
             ->with(['visitor', 'branch', 'host.user', 'category', 'purpose'])
             ->orderByDesc('expected_arrival_at')->orderByDesc('id')->first();
 
