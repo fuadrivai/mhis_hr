@@ -832,6 +832,47 @@ class VisitorMobileApiTest extends TestCase
         }
     }
 
+    public function test_home_applies_status_departure_check_in_and_priority_rules(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-11-18 10:00:00');
+        try {
+            $create = fn (string $arrival, ?string $departure) => $this->postJson('/api/visitor/invitations', $this->invitation([
+                'visit_date' => now()->toDateString(),
+                'expected_arrival_time' => $arrival,
+                'expected_departure_time' => $departure,
+            ]), $this->headers())->assertCreated()->json('data.id');
+            $home = fn () => $this->getJson('/api/visitor/home', $this->headers())->assertOk();
+
+            $ended = $create('08:00', '09:00');
+            $home()->assertExactJson(['invitation' => null, 'monitoring' => null]);
+
+            $ongoing = $create('09:00', '11:00');
+            $home()->assertJsonPath('monitoring.id', $ongoing)->assertJsonPath('invitation', null);
+
+            $closer = $create('09:30', null);
+            $home()->assertJsonPath('monitoring.id', $closer);
+
+            DB::table('visitor_visits')->where('id', $closer)->update(['status' => 'cancelled']);
+            $home()->assertJsonPath('monitoring.id', $ongoing);
+
+            foreach (['rejected', 'completed', 'no_show', 'pending_confirmation'] as $status) {
+                DB::table('visitor_visits')->where('id', $ongoing)->update(['status' => $status]);
+                $home()->assertExactJson(['invitation' => null, 'monitoring' => null]);
+            }
+
+            DB::table('visitor_visits')->where('id', $ended)->update([
+                'status' => 'checked_in',
+                'check_in_at' => '2026-11-18 08:05:00',
+            ]);
+            $home()->assertJsonPath('monitoring.id', $ended);
+
+            DB::table('visitor_visits')->where('id', $ended)->update(['check_out_at' => '2026-11-18 09:30:00']);
+            $home()->assertExactJson(['invitation' => null, 'monitoring' => null]);
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
+
     public function test_home_endpoint_returns_one_active_invitation_and_monitoring_or_null(): void
     {
         \Illuminate\Support\Carbon::setTestNow('2026-11-18 10:00:00');

@@ -102,23 +102,40 @@ class VisitorInvitationApiController extends Controller
     public function home(Request $request): JsonResponse
     {
         $employee = $this->employee($request);
-        $now = now()->format('Y-m-d H:i:s');
-        $today = substr($now, 0, 10);
+        $now = now('Asia/Jakarta')->format('Y-m-d H:i:s');
 
-        $invitation = $this->filterActiveAt(
-            VisitorVisit::query()->where('host_employee_id', $employee->id)->whereDate('visit_date', $today),
+        $invitation = $this->activeTodayVisit(
+            VisitorVisit::query()->where('host_employee_id', $employee->id),
             $now
-        )->with(['visitor', 'branch', 'host.user', 'category', 'purpose'])
-            ->orderByDesc('expected_arrival_at')->orderByDesc('id')->first();
-
-        $monitoring = $this->filterActiveAt($this->monitoringVisits($request, $employee)->whereDate('visit_date', $today), $now)
-            ->with(['visitor', 'branch', 'host.user', 'category', 'purpose'])
-            ->orderByDesc('expected_arrival_at')->orderByDesc('id')->first();
+        );
+        $monitoring = $this->activeTodayVisit($this->monitoringVisits($request, $employee), $now);
 
         return response()->json([
             'invitation' => $invitation ? $this->visitData($invitation, $request->user()->id) : null,
             'monitoring' => $monitoring ? $this->visitData($monitoring, $request->user()->id) : null,
         ]);
+    }
+
+    private function activeTodayVisit(Builder $query, string $now): ?VisitorVisit
+    {
+        return $query->whereDate('visit_date', substr($now, 0, 10))
+            ->where(function (Builder $activeQuery) use ($now) {
+                $activeQuery->where(function (Builder $checkedInQuery) {
+                    $checkedInQuery->where('status', 'checked_in')->whereNull('check_out_at');
+                })->orWhere(function (Builder $expectedQuery) use ($now) {
+                    $expectedQuery->where('status', 'expected')
+                        ->where('expected_arrival_at', '<=', $now)
+                        ->where(function (Builder $departureQuery) use ($now) {
+                            $departureQuery->whereNull('expected_departure_at')
+                                ->orWhere('expected_departure_at', '>', $now);
+                        });
+                });
+            })
+            ->with(['visitor', 'branch', 'host.user', 'category', 'purpose'])
+            ->orderByRaw("CASE WHEN status = 'checked_in' THEN 0 ELSE 1 END")
+            ->orderByDesc('expected_arrival_at')
+            ->orderByDesc('id')
+            ->first();
     }
 
     private function listVisits(Request $request, Builder $query): JsonResponse

@@ -162,7 +162,7 @@ Filters may be combined. By default, results are ordered by visit date descendin
 }
 ```
 
-Each non-null value uses the same visit object shape as the list and detail endpoints. The endpoint uses the application's current time and selects the most recently arrived active visit dated today for each section. Visits disappear after their visit date ends, even if their expected departure is on a later date.
+Each non-null value uses the same visit object shape as the list and detail endpoints. The endpoint uses Asia/Jakarta time and only returns visits whose `visit_date` is today. An `expected` visit is active from its expected arrival until its expected departure, or until the end of the day when no departure is set. A `checked_in` visit without a check-out stays active for the whole visit date. Other statuses are never returned. When several visits qualify, checked-in visits come first, then the one whose arrival is closest to now.
 
 **Detail:** `GET /api/visitor/invitations/{id}` is accessible to the host and creator and returns `{"data": ...}`. Each list item and detail uses the same shape. `can_cancel` is false for a host who is not also the creator:
 
