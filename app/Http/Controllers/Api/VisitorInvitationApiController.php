@@ -203,6 +203,7 @@ class VisitorInvitationApiController extends Controller
                 $departureQuery->where('expected_departure_at', '>', $dateTime)
                     ->orWhere(function (Builder $openDepartureQuery) use ($dateTime) {
                         $openDepartureQuery->whereNull('expected_departure_at')
+                            ->whereDate('visit_date', substr($dateTime, 0, 10))
                             ->whereNotExists(function ($laterVisitQuery) use ($dateTime) {
                                 $laterVisitQuery->selectRaw('1')
                                     ->from('visitor_visits as later_visits')
