@@ -667,6 +667,7 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
 
             Route::get('monitoring', [\App\Http\Controllers\LessonPlanMonitoringController::class, 'index'])->name('employee.lesson-plan.monitoring.index');
             Route::get('monitoring/target/{id}', [\App\Http\Controllers\LessonPlanMonitoringController::class, 'showTarget'])->name('employee.lesson-plan.monitoring.show');
+            Route::post('monitoring/target/{id}/export', [\App\Http\Controllers\LessonPlanMonitoringController::class, 'exportTarget'])->name('employee.lesson-plan.monitoring.export');
             Route::post('monitoring/target/{id}/print', [\App\Http\Controllers\LessonPlanMonitoringController::class, 'printTarget'])->name('employee.lesson-plan.monitoring.print');
             Route::get('monitoring/target/{id}/subject/{subject_id}', [\App\Http\Controllers\LessonPlanMonitoringController::class, 'showSubject'])->name('employee.lesson-plan.monitoring.subject');
             Route::post('monitoring/target/{id}/notify', [\App\Http\Controllers\LessonPlanMonitoringController::class, 'notifyTarget'])->name('employee.lesson-plan.monitoring.notify');

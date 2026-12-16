@@ -398,6 +398,7 @@ class EmployeeLessonPlanController extends Controller
                         'is_no_lesson' => $item['is_no_lesson'],
                         'status' => 'submitted',
                         'current_approval_level' => 1,
+                        'first_submitted_at' => $this->resolveFirstSubmittedAt($existing),
                     ]
                 );
 
@@ -480,6 +481,7 @@ class EmployeeLessonPlanController extends Controller
                 'is_no_lesson' => $isNoLesson,
                 'status' => 'submitted',
                 'current_approval_level' => 1,
+                'first_submitted_at' => $this->resolveFirstSubmittedAt($existing),
             ]
         );
 
@@ -494,5 +496,20 @@ class EmployeeLessonPlanController extends Controller
         }
 
         return redirect()->back()->with('success', "Week $week submitted successfully!");
+    }
+
+    /**
+     * Preserve the earliest submission timestamp across edits and revision resubmissions.
+     */
+    private function resolveFirstSubmittedAt(?LessonPlanSubmission $existing): Carbon
+    {
+        if ($existing) {
+            $recorded = $existing->effectiveFirstSubmittedAt();
+            if ($recorded) {
+                return $recorded;
+            }
+        }
+
+        return Carbon::now();
     }
 }
