@@ -3,196 +3,182 @@
 
 <head>
     <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f7f3f4">
+    <meta name="theme-color" content="#f4f3f1">
 
-    <title>MHIS HUB</title>
+    <title>Sign in | MHIS HUB</title>
 
-    <link href="/plugins/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/plugins/font-awesome/css/font-awesome.min.css" rel="stylesheet">
     <style>
         :root {
             color-scheme: light;
-            --ink: #1d2b37;
-            --muted: #78858f;
-            --accent: #9f2344;
-            --accent-dark: #811b37;
+            --ink: #252a2e;
+            --muted: #737a7f;
+            --accent: #922b49;
+            --accent-dark: #76213a;
         }
 
         * {
             box-sizing: border-box;
         }
 
-        body.login-page {
+        body {
+            min-width: 320px;
             min-height: 100vh;
+            min-height: 100svh;
             margin: 0;
-            padding: 32px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background:
-                radial-gradient(circle at 12% 12%, rgba(159, 35, 68, .10), transparent 28%),
-                radial-gradient(circle at 88% 90%, rgba(129, 27, 55, .07), transparent 30%),
-                #f7f3f4;
+            padding: 0;
+            display: grid;
+            place-items: stretch;
+            background: #f4f3f1;
             color: var(--ink);
             font-family: "Segoe UI", Arial, sans-serif;
         }
 
         .login-card {
             display: grid;
-            grid-template-columns: minmax(280px, .9fr) minmax(360px, 1.1fr);
-            width: min(1000px, 100%);
-            min-height: 560px;
+            grid-template-columns: minmax(0, 1.08fr) minmax(400px, .92fr);
+            width: 100%;
+            min-height: 100vh;
+            min-height: 100svh;
             overflow: hidden;
+            border: 0;
+            border-radius: 0;
             background: #fff;
-            border: 1px solid rgba(29, 43, 55, .06);
-            border-radius: 24px;
-            box-shadow: 0 30px 90px rgba(74, 24, 40, .15);
+            box-shadow: none;
         }
 
-        .login-brand {
+        .visual-panel {
             position: relative;
             display: flex;
+            min-height: 100vh;
+            min-height: 100svh;
             flex-direction: column;
             justify-content: space-between;
-            min-height: 560px;
             overflow: hidden;
-            padding: 34px clamp(28px, 4vw, 54px) 35px;
+            padding: 34px 38px 42px;
             isolation: isolate;
-            background:
-                radial-gradient(ellipse at 38% 35%, rgba(215, 72, 111, .24), transparent 53%),
-                linear-gradient(145deg, #7d1b3b 0%, #861c3e 48%, #a52b4c 100%);
+            background: #344a4b;
             color: #fff;
         }
 
-        .login-brand::before {
-            position: absolute;
-            z-index: -1;
-            top: -190px;
-            left: -175px;
-            width: min(590px, 90vw);
-            aspect-ratio: 1;
-            border: 1px solid rgba(255, 213, 223, .18);
-            border-radius: 50%;
-            background:
-                radial-gradient(circle at 34% 30%, rgba(255, 207, 220, .42), rgba(225, 119, 148, .2) 22%, rgba(169, 44, 82, .08) 49%, transparent 72%);
-            box-shadow:
-                inset -28px -22px 65px rgba(40, 4, 23, .12),
-                0 0 0 35px rgba(255, 255, 255, .025);
-            content: "";
-        }
-
-        .login-brand::after {
+        .visual-image,
+        .visual-panel::after {
             position: absolute;
             z-index: -1;
             inset: 0;
-            background-image:
-                radial-gradient(circle, rgba(255, 236, 241, .82) 1px, transparent 1.7px),
-                radial-gradient(circle, rgba(255, 236, 241, .48) 1px, transparent 1.8px),
-                radial-gradient(ellipse at 48% 35%, transparent 34%, rgba(255, 222, 230, .11) 34.2%, transparent 34.6%, transparent 40%, rgba(255, 222, 230, .08) 40.2%, transparent 40.6%);
-            background-position: 12% 18%, 73% 27%, center;
-            background-size: 113px 127px, 173px 181px, 100% 100%;
-            content: "";
-            pointer-events: none;
+            width: 100%;
+            height: 100%;
         }
 
-        .brand-top,
-        .brand-copy {
+        .visual-image {
+            object-fit: cover;
+            object-position: center;
+        }
+
+        .visual-panel::after {
+            background: linear-gradient(180deg, rgba(20, 33, 37, .30) 0%, rgba(20, 33, 37, .08) 36%, rgba(20, 33, 37, .77) 100%);
+            content: "";
+        }
+
+        .brand,
+        .visual-copy {
             position: relative;
             z-index: 1;
         }
 
-        .brand-name {
-            color: #fff;
-            font-size: 13px;
-            font-weight: 700;
-            letter-spacing: .16em;
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
         }
 
         .brand-logo {
-            position: absolute;
-            z-index: 1;
-            top: 50%;
-            left: 50%;
             display: grid;
-            width: clamp(150px, 18vw, 205px);
-            aspect-ratio: 1;
+            flex: 0 0 46px;
+            width: 46px;
+            height: 46px;
             place-items: center;
             overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, .7);
-            border-radius: 25px;
+            border: 1px solid rgba(255, 255, 255, .72);
+            border-radius: 12px;
             background: #fff;
-            box-shadow: 0 22px 55px rgba(45, 7, 23, .25), 0 0 0 10px rgba(255, 255, 255, .08);
-            transform: translate(-50%, -50%);
-            transition: box-shadow .25s ease, transform .25s ease;
-        }
-
-        .brand-logo:hover {
-            box-shadow: 0 26px 62px rgba(45, 7, 23, .32), 0 0 0 13px rgba(255, 255, 255, .11);
-            transform: translate(-50%, -50%) scale(1.035);
         }
 
         .brand-logo img {
             display: block;
-            width: 88%;
-            height: auto;
+            width: 90%;
+            height: 90%;
+            object-fit: contain;
         }
 
-        .brand-copy {
-            padding-top: 40px;
-        }
-
-        .brand-copy::before {
+        .brand-name {
             display: block;
-            width: 38px;
-            height: 3px;
-            margin-bottom: 20px;
-            border-radius: 3px;
-            background: #ee829b;
-            box-shadow: 0 0 20px rgba(238, 130, 155, .6);
-            content: "";
-        }
-
-        .brand-copy h1 {
-            margin: 0 0 9px;
             color: #fff;
-            font-size: clamp(28px, 3vw, 39px);
+            font-size: 13px;
             font-weight: 700;
-            letter-spacing: -.035em;
-            line-height: 1.12;
+            letter-spacing: .13em;
         }
 
-        .brand-copy p {
-            margin: 0;
-            color: #f0c4cf;
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: .2em;
+        .brand-caption {
+            display: block;
+            margin-top: 4px;
+            color: rgba(255, 255, 255, .8);
+            font-size: 10px;
+            letter-spacing: .08em;
             text-transform: uppercase;
+        }
+
+        .visual-copy {
+            max-width: 440px;
+        }
+
+        .visual-copy .eyebrow {
+            margin: 0 0 12px;
+            color: rgba(255, 255, 255, .86);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .18em;
+            text-transform: uppercase;
+        }
+
+        .visual-copy h1 {
+            margin: 0 0 13px;
+            color: #fff;
+            font-size: clamp(30px, 3.8vw, 44px);
+            font-weight: 650;
+            letter-spacing: -.04em;
+            line-height: 1.08;
+        }
+
+        .visual-copy p:last-child {
+            max-width: 350px;
+            margin: 0;
+            color: rgba(255, 255, 255, .88);
+            font-size: 14px;
+            line-height: 1.65;
         }
 
         .login-form-panel {
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 58px clamp(36px, 6vw, 74px);
+            padding: 58px clamp(36px, 5vw, 64px);
             background: #fff;
         }
 
         .login-form-content {
             width: 100%;
-            max-width: 380px;
+            max-width: 360px;
         }
 
         .form-heading {
-            margin-bottom: 34px;
+            margin-bottom: 32px;
         }
 
         .form-heading .eyebrow {
             margin: 0 0 12px;
             color: var(--accent);
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 700;
             letter-spacing: .16em;
             text-transform: uppercase;
@@ -201,16 +187,16 @@
         .form-heading h2 {
             margin: 0 0 9px;
             color: var(--ink);
-            font-size: clamp(25px, 3vw, 31px);
-            font-weight: 700;
-            letter-spacing: -.025em;
+            font-size: clamp(27px, 3vw, 33px);
+            font-weight: 650;
+            letter-spacing: -.035em;
             line-height: 1.2;
         }
 
-        .form-heading p {
+        .form-heading p:last-child {
             margin: 0;
             color: var(--muted);
-            font-size: 13px;
+            font-size: 14px;
             line-height: 1.6;
         }
 
@@ -221,189 +207,184 @@
         .login-field label {
             display: block;
             margin-bottom: 8px;
-            color: #34434e;
-            font-size: 12px;
+            color: #41474b;
+            font-size: 13px;
             font-weight: 600;
-        }
-
-        .login-field .input-wrap {
-            position: relative;
-        }
-
-        .login-field .input-wrap .fa {
-            position: absolute;
-            top: 50%;
-            left: 14px;
-            color: #97a2aa;
-            font-size: 14px;
-            transform: translateY(-50%);
         }
 
         .login-field input {
             display: block;
             width: 100%;
-            height: 48px;
-            padding: 0 14px 0 40px;
-            border: 1px solid #dfe5e8;
-            border-radius: 9px;
+            height: 49px;
+            padding: 0 14px;
+            border: 1px solid #dfe2e3;
+            border-radius: 8px;
             outline: none;
             background: #fff;
             color: var(--ink);
-            font-size: 13px;
+            font: inherit;
+            font-size: 14px;
             transition: border-color .2s ease, box-shadow .2s ease;
         }
 
         .login-field input::placeholder {
-            color: #a7b0b6;
+            color: #a0a5a8;
         }
 
         .login-field input:focus {
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(159, 35, 68, .11);
+            box-shadow: 0 0 0 3px rgba(146, 43, 73, .1);
         }
 
         .login-field input.is-invalid {
-            border-color: #d9534f;
+            border-color: #c94040;
         }
 
         .invalid-feedback {
             display: block;
             margin-top: 6px;
-            color: #c33f3b;
+            color: #b42318;
             font-size: 12px;
         }
 
         .login-submit {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 9px;
             width: 100%;
-            height: 48px;
-            margin-top: 7px;
+            height: 50px;
+            margin-top: 5px;
             border: 0;
-            border-radius: 9px;
+            border-radius: 8px;
             background: var(--accent);
             color: #fff;
-            font-size: 13px;
-            font-weight: 700;
-            transition: background .2s ease, transform .2s ease, box-shadow .2s ease;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 650;
+            cursor: pointer;
+            transition: background .2s ease, box-shadow .2s ease;
         }
 
-        .login-submit:hover,
-        .login-submit:focus {
+        .login-submit:hover {
             background: var(--accent-dark);
-            color: #fff;
-            box-shadow: 0 8px 18px rgba(129, 27, 55, .2);
+            box-shadow: 0 7px 18px rgba(118, 33, 58, .16);
         }
 
-        .login-submit:active {
-            transform: translateY(1px);
+        .login-submit:focus-visible,
+        .forgot-password a:focus-visible {
+            outline: 3px solid rgba(146, 43, 73, .28);
+            outline-offset: 3px;
         }
 
-        .login-error {
-            margin: 14px 0 0;
-            padding: 10px 12px;
-            border: 1px solid #f1c8c6;
-            border-radius: 8px;
-            background: #fff5f4;
-            color: #a93632;
-            font-size: 13px;
-            line-height: 1.5;
-        }
-
+        .login-error,
         .login-status {
             margin: 14px 0 0;
             padding: 10px 12px;
-            border: 1px solid #b7dfc8;
-            border-radius: 8px;
-            background: #f0fff4;
-            color: #276749;
+            border-radius: 7px;
             font-size: 13px;
             line-height: 1.5;
         }
 
-        @media (max-width: 767px) {
-            body.login-page {
-                padding: 20px;
+        .login-error {
+            border: 1px solid #f1c8c6;
+            background: #fff5f4;
+            color: #a93632;
+        }
+
+        .login-status {
+            border: 1px solid #b7dfc8;
+            background: #f0fff4;
+            color: #276749;
+        }
+
+        .forgot-password {
+            margin: 20px 0 0;
+            text-align: center;
+        }
+
+        .forgot-password a {
+            color: var(--accent);
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .forgot-password a:hover {
+            color: var(--accent-dark);
+            text-decoration: underline;
+        }
+
+        @media (max-width: 860px) {
+            body {
+                padding: 0;
             }
 
             .login-card {
-                grid-template-columns: 1fr;
-                width: min(480px, 100%);
-                min-height: 0;
-                border-radius: 18px;
+                grid-template-columns: minmax(0, 1fr);
+                width: 100%;
+                min-height: 100vh;
+                min-height: 100svh;
             }
 
-            .login-brand {
-                min-height: 330px;
-                padding: 24px 28px 25px;
+            .visual-panel {
+                min-height: clamp(250px, 34vh, 340px);
+                min-height: clamp(250px, 34svh, 340px);
+                padding: 26px 30px 30px;
             }
 
-            .login-brand::before {
-                top: -285px;
-                left: -130px;
-                width: 470px;
-            }
-
-            .login-brand::after {
-                background-size: 91px 101px, 137px 143px, 100% 100%;
-            }
-
-            .brand-logo {
-                width: 140px;
-                border-radius: 21px;
-            }
-
-            .brand-copy {
-                padding-top: 24px;
-            }
-
-            .brand-copy::before {
-                width: 30px;
-                margin-bottom: 13px;
-            }
-
-            .brand-copy h1 {
-                font-size: 27px;
-            }
-
-            .brand-copy p {
-                font-size: 10px;
+            .visual-copy h1 {
+                font-size: 34px;
             }
 
             .login-form-panel {
-                padding: 38px 30px 42px;
-            }
-
-            .form-heading {
-                margin-bottom: 27px;
+                padding: 40px 42px 44px;
             }
         }
 
-        @media (max-width: 380px) {
-            body.login-page {
-                padding: 12px;
+        @media (max-width: 480px) {
+            body {
+                padding: 0;
+                place-items: stretch;
             }
 
-            .login-brand {
-                min-height: 310px;
-                padding-right: 22px;
-                padding-left: 22px;
+            .login-card {
+                border-radius: 0;
+            }
+
+            .visual-panel {
+                min-height: clamp(210px, 30vh, 260px);
+                min-height: clamp(210px, 30svh, 260px);
+                padding: 20px 22px 24px;
             }
 
             .brand-logo {
-                width: 125px;
+                flex-basis: 40px;
+                width: 40px;
+                height: 40px;
+                border-radius: 10px;
+            }
+
+            .visual-copy .eyebrow {
+                margin-bottom: 8px;
+                font-size: 9px;
+            }
+
+            .visual-copy h1 {
+                margin-bottom: 8px;
+                font-size: 28px;
+            }
+
+            .visual-copy p:last-child {
+                font-size: 12px;
             }
 
             .login-form-panel {
-                padding-right: 22px;
-                padding-left: 22px;
+                padding: 32px 24px 34px;
+            }
+
+            .form-heading {
+                margin-bottom: 26px;
             }
         }
 
         @media (prefers-reduced-motion: reduce) {
-
             *,
             *::before,
             *::after {
@@ -414,40 +395,42 @@
     </style>
 </head>
 
-<body class="login-page">
+<body>
     <main class="login-card">
-        <section class="login-brand" aria-label="MHIS HUB">
-            <div class="brand-top">
-                <span class="brand-name"></span>
+        <section class="visual-panel" aria-label="MHIS campus">
+            <img class="visual-image" src="/images/big_field.jpeg" alt="MHIS campus sports field">
+            <div class="brand">
+                <div class="brand-logo">
+                    <img src="/images/logo-mh.png" alt="">
+                </div>
+                <div>
+                    <span class="brand-name">MHIS HUB</span>
+                    <span class="brand-caption">Human resources</span>
+                </div>
             </div>
-            <div class="brand-logo">
-                <img src="/images/logo-mh.png" alt="HUB logo">
-            </div>
-            <div class="brand-copy">
-                <h1>Welcome Back!</h1>
-                <p>MHIS HUB</p>
+            <div class="visual-copy">
+                <p class="eyebrow">MHIS HUB</p>
+                <h1>People first.<br>Always connected.</h1>
+                <p>Your workplace, your people, all in one place.</p>
             </div>
         </section>
 
         <section class="login-form-panel" aria-labelledby="login-title">
             <div class="login-form-content">
                 <header class="form-heading">
-                    {{-- <p class="eyebrow">Welcome back</p> --}}
-                    <h2 id="login-title">Sign in to your account</h2>
-                    <p>Enter your email and password to continue.</p>
+                    <p class="eyebrow">Welcome back</p>
+                    <h2 id="login-title">Sign in</h2>
+                    <p>Enter your account details to continue.</p>
                 </header>
 
                 <form action="/login" method="post">
                     @csrf
                     <div class="login-field">
                         <label for="email">Email</label>
-                        <div class="input-wrap">
-                            <i class="fa fa-envelope-o" aria-hidden="true"></i>
-                            <input id="email" type="email"
-                                class="form-control @error('email') is-invalid @enderror" value="{{ old('email') }}"
-                                name="email" placeholder="name@email.com" autocomplete="username" required
-                                aria-describedby="email-error">
-                        </div>
+                        <input id="email" type="email"
+                            class="@error('email') is-invalid @enderror" value="{{ old('email') }}"
+                            name="email" placeholder="name@email.com" autocomplete="username" required
+                            @if ($errors->has('email')) aria-describedby="email-error" aria-invalid="true" @endif>
                         @error('email')
                             <div class="invalid-feedback" id="email-error">{{ $message }}</div>
                         @enderror
@@ -455,28 +438,23 @@
 
                     <div class="login-field">
                         <label for="password">Password</label>
-                        <div class="input-wrap">
-                            <i class="fa fa-lock" aria-hidden="true"></i>
-                            <input id="password" type="password"
-                                class="form-control @error('password') is-invalid @enderror" name="password"
-                                placeholder="Enter your password" autocomplete="current-password" required
-                                aria-describedby="password-error">
-                        </div>
+                        <input id="password" type="password"
+                            class="@error('password') is-invalid @enderror" name="password"
+                            placeholder="Enter your password" autocomplete="current-password" required
+                            @if ($errors->has('password')) aria-describedby="password-error" aria-invalid="true" @endif>
                         @error('password')
                             <div class="invalid-feedback" id="password-error">{{ $message }}</div>
                         @enderror
                     </div>
 
-                    <button type="submit" class="btn login-submit">
-                        <span>Sign in</span>
-                    </button>
+                    <button type="submit" class="login-submit">Sign in</button>
                     @if (session('status'))
                         <p class="login-status" role="status">{{ session('status') }}</p>
                     @endif
                     @if (session()->has('LoginError'))
                         <p class="login-error" role="alert">{{ session('LoginError') }}</p>
                     @endif
-                    <p style="margin: 16px 0 0; text-align: center;">
+                    <p class="forgot-password">
                         <a href="{{ route('password.request') }}">Forgot your password?</a>
                     </p>
                 </form>
