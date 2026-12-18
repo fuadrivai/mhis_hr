@@ -29,23 +29,65 @@ Swagger UI 5.36.0 assets and their licenses are included in `public/plugins/swag
 
 The [OpenAPI 3 specification](service-desk-mobile.openapi.json) can also be imported into a compatible API client. Set the server to the application's base URL. Never use real credentials or tokens in untrusted hosted documentation tools.
 
-Run the application migrations before using these endpoints. Employee endpoints use the existing session header `Authorization: bearer <token>` and `Accept: application/json`. The server identifies the employee from the session; clients cannot choose another employee's requests.
+Run the application migrations before using these endpoints. The category restructuring migration requires existing Service Desk requests, routing rules and categories to be cleared first; it does not delete data automatically. After migration, configure departments and staff, then categories, subcategories, and routing rules in that order. At least one active department with active staff is required before creating a category. Each request requires a matching route; otherwise it returns a validation error. Category audience settings for employees and parents are stored separately from the category master. Employee endpoints use the existing session header `Authorization: bearer <token>` and `Accept: application/json`. The server identifies the employee from the session; clients cannot choose another employee's requests.
+
+Service Desk settings use wizard tabs for departments and staff, categories, subcategories, and routing rules. A routing rule can be saved for multiple subcategories at once. The selected branch, organization, and destination department apply to all of them; existing rules with the same subcategory, branch, and organization are updated. The routing table supports text search, branch and department filters, and pagination; choose **All-branch rules only** to show rules without a specific branch.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
+| GET | `/api/service-desk/form-options` | Mobile form categories, active branches, default branch, and inbox access |
 | GET | `/api/service-desk/categories` | Employee-available categories |
 | POST | `/api/service-desk/requests` | Create an employee request |
 | GET | `/api/service-desk/requests` | Paginated requests created by the authenticated employee |
 | GET | `/api/service-desk/requests/{id}` | Request detail, restricted to the requester or authorized department staff |
+| GET | `/api/service-desk/inbox` | Active requests for the employee's Service Desk departments or all departments for admins |
+| GET | `/api/service-desk/departments` | Active destination departments for authorized staff |
+| GET | `/api/service-desk/departments/{department}/members` | Active staff available for assignment |
+| POST | `/api/service-desk/requests/{id}/transfer` | Transfer or assign a request for authorized staff |
 | GET | `/api/service-desk/public/categories` | Parent-available categories |
 | GET | `/api/service-desk/public/branches` | Active branches |
 | POST | `/api/service-desk/public/requests` | Create a parent request without employee login |
 | POST | `/api/service-desk/public/requests/lookup` | Look up parent requests using a portal username and their tracking tokens |
 | GET | `/api/service-desk/public/requests/{tracking_token}` | Parent request detail |
 
-Employee creation accepts `service_category_id`, `subject`, `description`, `requested_priority` (`low`, `medium`, `high`, or `critical`), optional `location_label`, and optional multiple images as `attachments[]` in multipart form data (maximum 5 MB per image).
+Employee creation accepts `service_category_id`, `service_subcategory_id`, `subject`, `description`, `requested_priority` (`low`, `medium`, `high`, or `critical`), optional `branch_id`, optional `location_label`, and optional multiple files as `attachments[]` in multipart form data (PDF, JPG, JPEG, PNG, WEBP or GIF; maximum 5 MB per file). `branch_id` selects an active destination branch for routing; if omitted or null, the employee's employment branch is used. If the employee has no employment branch, the legacy API behavior leaves it unset, so clients should require an explicit destination. Available branches are listed at `GET /api/service-desk/public/branches`. The employee's organization is still used for organization-specific routing.
 
-Parent creation accepts `portal_username` (nullable string, maximum 150 characters), `requester_name`, `branch_id`, `service_category_id`, `subject`, `description`, and at least one of `requester_email` or `requester_phone`. Optional fields are `student_name`, `student_class`, and `location_label`. The response contains a `tracking_token` only at creation; the client must store it securely.
+The employee web form sets the initial priority to Normal (`medium`); staff can review it afterward. The mobile API continues to require `requested_priority`.
+
+### Mobile employee workflow
+
+1. Sign in with `POST /api/login`, then send its complete `authorization.token` as `Authorization` and `Accept: application/json`. `GET /api/service-desk/form-options` returns `data.categories` with subcategories, `data.branches`, `data.default_branch_id`, and `data.can_access_inbox`. If the default branch is null or not in the active branch list, ask the employee to select an active branch.
+2. Create a request with `POST /api/service-desk/requests`. Send the chosen category, subcategory, branch, subject, and description, plus `"requested_priority": "medium"` for Normal. Attach files as described below. Save the returned `data.id` for the detail screen.
+3. Use `GET /api/service-desk/requests?page=1` for My Requests and `GET /api/service-desk/requests/{id}` for detail. Lists are paginated in `data` with `current_page`, `last_page`, and `total`.
+4. If `can_access_inbox` is true, use `GET /api/service-desk/inbox?page=1` for Incoming Requests. Non-admin staff see active requests for their Service Desk departments, including unassigned requests and those assigned to other staff. Admins see all departments; other employees receive 403.
+5. To transfer an incoming request, obtain destinations from `GET /api/service-desk/departments` and optionally staff from `GET /api/service-desk/departments/{department}/members`. Send `POST /api/service-desk/requests/{id}/transfer`, for example:
+
+```json
+{
+  "service_department_id": 2,
+  "assigned_user_ids": [10, 11],
+  "reason": "Handled by the IT team"
+}
+```
+
+Only current department staff or an admin can transfer; destination staff must be active department members. A reason is required when the department changes. Assigning within the same department does not require a reason; an empty `assigned_user_ids` clears assignments. Refresh the inbox after transfer: the previous staff member may lose access to that request. Handle HTTP 403 (session or permission), 404 (missing resource), and 422 (invalid input or no matching route) explicitly.
+
+`GET /api/service-desk/categories` returns each available category with a `subcategories` array. The parent endpoint provides the same structure for parent-enabled categories. Submit both the category's `id` as `service_category_id` and its selected child's `id` as `service_subcategory_id`; the subcategory must belong to that category. Routing uses the subcategory, destination branch, and employee organization. This is a breaking change for clients using the old single-category request format.
+
+To attach files, send `multipart/form-data` instead of JSON. Add one `attachments[]` field per file, together with the normal text fields:
+
+```sh
+curl -X POST "https://example.test/api/service-desk/requests" \
+  -H "Authorization: bearer <session-token>" -H "Accept: application/json" \
+  -F "service_category_id=1" -F "service_subcategory_id=1" -F "branch_id=1" \
+  -F "subject=Cannot access email" -F "description=Please help me access my email." \
+  -F "requested_priority=medium" -F "location_label=Main office" \
+  -F "attachments[]=@screenshot.png" -F "attachments[]=@document.pdf"
+```
+
+In mobile clients, let the HTTP library set the multipart `Content-Type` and boundary. Keep the returned request ID and attachment IDs to retrieve files via `GET /api/service-desk/requests/{id}/attachments/{attachment}` using the employee session. PDFs download; images display inline. The parent public creation endpoint does not accept attachments.
+
+Parent creation accepts `portal_username` (nullable string, maximum 150 characters), `requester_name`, `branch_id`, `service_category_id`, `service_subcategory_id`, `subject`, `description`, and at least one of `requester_email` or `requester_phone`. Optional fields are `student_name`, `student_class`, and `location_label`. The response contains a `tracking_token` only at creation; the client must store it securely.
 
 The portal username is supplied by the caller and is **not authenticated**. It must not be used by itself as proof of ownership. For lookup, send the username and the secret token for each request to retrieve:
 

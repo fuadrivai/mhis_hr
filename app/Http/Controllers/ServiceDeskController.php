@@ -53,6 +53,8 @@ class ServiceDeskController extends Controller
         return view('service-desk.create', [
             'title' => 'Service Desk - New Request',
             'categories' => $this->serviceDesk->categories(),
+            'branches' => Branch::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'defaultBranchId' => request()->user()?->employee?->employment?->branch_id,
         ]);
     }
 
@@ -60,13 +62,15 @@ class ServiceDeskController extends Controller
     {
         $data = $request->validate([
             'service_category_id' => ['required', 'integer', 'exists:service_categories,id'],
+            'service_subcategory_id' => ['required', 'integer', Rule::exists('service_subcategories', 'id')->where('service_category_id', $request->input('service_category_id'))],
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('is_active', true)],
             'subject' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:10000'],
             'location_label' => ['nullable', 'string', 'max:180'],
-            'requested_priority' => ['required', 'in:low,medium,high,critical'],
             'attachments' => ['nullable', 'array'],
-            'attachments.*' => ['image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'attachments.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,gif', 'max:5120'],
         ]);
+        $data['requested_priority'] = 'medium';
 
         $serviceRequest = $this->serviceDesk->createEmployeeRequest(
             $request->user(),
@@ -86,6 +90,7 @@ class ServiceDeskController extends Controller
         $isStaff = $this->serviceDesk->canManage($user, $serviceRequest);
         $serviceRequest->load([
             'category',
+            'subcategory',
             'department',
             'assignedUser',
             'assignedUsers',
@@ -163,14 +168,9 @@ class ServiceDeskController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:500'],
-            'default_department_id' => ['nullable', 'integer', 'exists:service_departments,id'],
-            'parent_id' => ['nullable', 'integer', 'exists:service_categories,id'],
-            'sort_order' => ['nullable', 'integer', 'min:0', 'max:65535'],
+            'order' => ['nullable', 'integer', 'min:0', 'max:65535'],
             'allow_parent' => ['nullable', 'boolean'],
             'allow_employee' => ['nullable', 'boolean'],
-            'route_branch_id' => ['nullable', 'integer', 'exists:branches,id'],
-            'route_organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
-            'route_department_id' => ['nullable', 'integer', 'exists:service_departments,id', 'required_with:route_branch_id,route_organization_id'],
         ]);
         $this->serviceDesk->createCategory($request->user(), $data);
 
@@ -180,8 +180,7 @@ class ServiceDeskController extends Controller
     public function updateCategory(Request $request, ServiceCategory $category)
     {
         $data = $request->validate([
-            'default_department_id' => ['nullable', 'integer', 'exists:service_departments,id'],
-            'sort_order' => ['required', 'integer', 'min:0', 'max:65535'],
+            'order' => ['required', 'integer', 'min:0', 'max:65535'],
             'allow_parent' => ['nullable', 'boolean'],
             'allow_employee' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
@@ -191,17 +190,31 @@ class ServiceDeskController extends Controller
         return back()->with('success', 'Category settings updated.');
     }
 
-    public function storeRoutingRule(Request $request)
+    public function storeSubcategory(Request $request)
     {
         $data = $request->validate([
             'service_category_id' => ['required', 'integer', 'exists:service_categories,id'],
+            'name' => ['required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'order' => ['nullable', 'integer', 'min:0', 'max:65535'],
+        ]);
+        $this->serviceDesk->createSubcategory($request->user(), $data);
+
+        return back()->with('success', 'Subcategory created successfully.');
+    }
+
+    public function storeRoutingRule(Request $request)
+    {
+        $data = $request->validate([
+            'service_subcategory_ids' => ['required', 'array', 'min:1'],
+            'service_subcategory_ids.*' => ['required', 'integer', 'distinct', 'exists:service_subcategories,id'],
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
             'service_department_id' => ['required', 'integer', 'exists:service_departments,id'],
         ]);
-        $this->serviceDesk->saveRoutingRule($request->user(), $data);
+        $this->serviceDesk->saveRoutingRules($request->user(), $data);
 
-        return back()->with('success', 'Routing rule saved successfully.');
+        return back()->with('success', 'Routing rules saved successfully.');
     }
 
     public function deleteRoutingRule(Request $request, ServiceRoutingRule $rule)
@@ -300,10 +313,14 @@ class ServiceDeskController extends Controller
         $storage = Storage::disk($attachment->disk);
         abort_unless($storage->exists($attachment->file_path), 404);
 
-        return response()->file($storage->path($attachment->file_path), [
+        $headers = [
             'Content-Type' => $attachment->mime_type,
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ];
+
+        return $attachment->mime_type === 'application/pdf'
+            ? response()->download($storage->path($attachment->file_path), $attachment->original_name, $headers)
+            : response()->file($storage->path($attachment->file_path), $headers);
     }
 
     public function parentForm()
@@ -324,6 +341,7 @@ class ServiceDeskController extends Controller
             'student_class' => ['nullable', 'string', 'max:100'],
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('is_active', true)],
             'service_category_id' => ['required', 'integer', 'exists:service_categories,id'],
+            'service_subcategory_id' => ['required', 'integer', Rule::exists('service_subcategories', 'id')->where('service_category_id', $request->input('service_category_id'))],
             'subject' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:10000'],
             'location_label' => ['nullable', 'string', 'max:180'],

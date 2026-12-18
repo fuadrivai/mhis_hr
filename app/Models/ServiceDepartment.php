@@ -15,8 +15,4 @@ class ServiceDepartment extends Model
         return $this->hasMany(ServiceDepartmentMember::class);
     }
 
-    public function categories()
-    {
-        return $this->hasMany(ServiceCategory::class, 'default_department_id');
-    }
 }

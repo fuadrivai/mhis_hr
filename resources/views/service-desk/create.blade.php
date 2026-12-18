@@ -21,19 +21,30 @@
                         <select class="form-control" id="service_category_id" name="service_category_id" required>
                             <option value="">Select a category</option>
                             @foreach ($categories as $category)
-                                <option value="{{ $category->id }}" @selected(old('service_category_id') == $category->id)>{{ $category->name }}{{ $category->parent ? ' · ' . $category->parent->name : '' }}</option>
+                                <option value="{{ $category->id }}" @selected(old('service_category_id') == $category->id)>{{ $category->name }}</option>
                             @endforeach
                         </select>
                     </div>
                     <div class="sd-field">
-                        <label for="requested_priority">How urgent is it? <span class="text-danger">*</span></label>
-                        <select class="form-control" id="requested_priority" name="requested_priority" required>
-                            <option value="low" @selected(old('requested_priority') === 'low')>Low — can wait</option>
-                            <option value="medium" @selected(old('requested_priority', 'medium') === 'medium')>Normal — affects work</option>
-                            <option value="high" @selected(old('requested_priority') === 'high')>High — affects many people</option>
-                            <option value="critical" @selected(old('requested_priority') === 'critical')>Critical — operations have stopped</option>
+                        <label for="service_subcategory_id">Support subcategory <span class="text-danger">*</span></label>
+                        <select class="form-control" id="service_subcategory_id" name="service_subcategory_id" required>
+                            <option value="">Select a subcategory</option>
+                            @foreach ($categories as $category)
+                                @foreach ($category->subcategories as $subcategory)
+                                    <option value="{{ $subcategory->id }}" data-category-id="{{ $category->id }}" @selected(old('service_subcategory_id') == $subcategory->id)>{{ $subcategory->name }} - {{ $category->name }}</option>
+                                @endforeach
+                            @endforeach
                         </select>
-                        <small class="sd-muted">Staff will review and confirm the priority.</small>
+                    </div>
+                    <div class="sd-field">
+                        <label for="branch_id">Destination branch <span class="text-danger">*</span></label>
+                        <select class="form-control" id="branch_id" name="branch_id" required>
+                            <option value="">Select a branch</option>
+                            @foreach ($branches as $branch)
+                                <option value="{{ $branch->id }}" @selected(old('branch_id', $defaultBranchId) == $branch->id)>{{ $branch->name }}</option>
+                            @endforeach
+                        </select>
+                        <small class="sd-muted">Defaults to your employment branch. Select another branch if needed.</small>
                     </div>
                     <div class="sd-field" style="grid-column:1/-1">
                         <label for="subject">Issue summary <span class="text-danger">*</span></label>
@@ -48,9 +59,9 @@
                         <input class="form-control" id="location_label" name="location_label" maxlength="180" value="{{ old('location_label') }}" placeholder="Example: Secondary building, floor 2, room 201">
                     </div>
                     <div class="sd-field" style="grid-column:1/-1">
-                        <label for="attachments">Supporting photos (optional)</label>
-                        <input class="form-control" style="padding:8px 10px" type="file" id="attachments" name="attachments[]" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
-                        <small class="sd-muted">Choose one or more images. Maximum 5 MB per image. Formats: JPG, PNG, WEBP, or GIF.</small>
+                        <label for="attachments">Supporting files (optional)</label>
+                        <input class="form-control" style="padding:8px 10px" type="file" id="attachments" name="attachments[]" accept="application/pdf,image/jpeg,image/png,image/webp,image/gif" multiple>
+                        <small class="sd-muted">Choose one or more files. Maximum 5 MB per file. Formats: PDF, JPG, JPEG, PNG, WEBP, or GIF.</small>
                         <div id="attachment-preview" class="sd-attachment-previews" aria-live="polite"></div>
                     </div>
                 </div>
@@ -59,6 +70,7 @@
         </div>
     </div>
 </div>
+@include('service-desk._subcategory-script')
 <script>
     const attachmentInput = document.getElementById('attachments');
     const attachmentPreview = document.getElementById('attachment-preview');
@@ -104,7 +116,7 @@
             const removeButton = document.createElement('button');
             removeButton.type = 'button';
             removeButton.className = 'sd-attachment-remove';
-            removeButton.textContent = 'Remove image';
+            removeButton.textContent = 'Remove file';
             removeButton.setAttribute('aria-label', `Remove ${file.name} from attachments`);
             removeButton.addEventListener('click', () => {
                 selectedAttachments.splice(index, 1);

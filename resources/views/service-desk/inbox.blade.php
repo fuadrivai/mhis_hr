@@ -17,7 +17,7 @@
                 @forelse ($requests as $item)
                     <tr>
                         <td><a class="sd-ticket" href="{{ route('service-desk.requests.show', $item) }}">{{ $item->ticket_number }}</a></td>
-                        <td><a class="sd-subject" href="{{ route('service-desk.requests.show', $item) }}">{{ $item->subject }}</a><br><span class="sd-muted">{{ $item->category?->name }}</span></td>
+                        <td><a class="sd-subject" href="{{ route('service-desk.requests.show', $item) }}">{{ $item->subject }}</a><br><span class="sd-muted">{{ $item->category?->name }} / {{ $item->subcategory?->name }}</span></td>
                         <td>{{ $item->requester_name }}<br><span class="sd-muted">{{ ucfirst($item->requester_type) }} · {{ $item->branch?->name }}</span></td>
                         <td>{{ $item->department?->name ?? 'Not assigned' }}<br><span class="sd-muted">{{ $item->assignedUsers->pluck('name')->implode(', ') ?: 'No PIC assigned' }}</span></td>
                         <td><span class="sd-pill {{ $item->priority }}">{{ ucfirst($item->priority) }}{{ $item->requester_type === 'employee' ? ($item->priority_verified ? ' · verified' : ' · suggested') : '' }}</span></td>
@@ -31,7 +31,7 @@
         </div>
         <div class="sd-mobile-list">
             @forelse ($requests as $item)
-                <div class="sd-mobile-item"><a href="{{ route('service-desk.requests.show', $item) }}" class="sd-ticket">{{ $item->ticket_number }}</a><span class="sd-pill {{ $item->status }} pull-right">{{ str_replace('_', ' ', ucfirst($item->status)) }}</span><div class="sd-subject" style="margin:8px 0">{{ $item->subject }}</div><div class="sd-muted">{{ $item->requester_name }} · {{ $item->department?->name }}</div><a href="{{ route('service-desk.requests.show', $item) }}" class="btn btn-default btn-sm" style="margin-top:10px">Handle request</a></div>
+                <div class="sd-mobile-item"><a href="{{ route('service-desk.requests.show', $item) }}" class="sd-ticket">{{ $item->ticket_number }}</a><span class="sd-pill {{ $item->status }} pull-right">{{ str_replace('_', ' ', ucfirst($item->status)) }}</span><div class="sd-subject" style="margin:8px 0">{{ $item->subject }}</div><div class="sd-muted">{{ $item->requester_name }} · {{ $item->branch?->name ?? 'Branch not specified' }} · {{ $item->department?->name }}</div><a href="{{ route('service-desk.requests.show', $item) }}" class="btn btn-default btn-sm" style="margin-top:10px">Handle request</a></div>
             @empty
                 <div class="sd-mobile-item text-center"><h4>Inbox is empty</h4></div>
             @endforelse

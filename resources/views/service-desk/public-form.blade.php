@@ -17,6 +17,7 @@
             <div class="sd-public-field"><label for="student_name">Student name (optional)</label><input id="student_name" name="student_name" value="{{ old('student_name') }}" maxlength="150"></div>
             <div class="sd-public-field"><label for="student_class">Class (optional)</label><input id="student_class" name="student_class" value="{{ old('student_class') }}" maxlength="100" placeholder="Example: Grade 4A"></div>
             <div class="sd-public-field full"><label for="service_category_id">Type of support *</label><select id="service_category_id" name="service_category_id" required><option value="">Select a support type</option>@foreach ($categories as $category)<option value="{{ $category->id }}" @selected(old('service_category_id') == $category->id)>{{ $category->name }}</option>@endforeach</select></div>
+            <div class="sd-public-field full"><label for="service_subcategory_id">Support subcategory *</label><select id="service_subcategory_id" name="service_subcategory_id" required><option value="">Select a subcategory</option>@foreach ($categories as $category)@foreach ($category->subcategories as $subcategory)<option value="{{ $subcategory->id }}" data-category-id="{{ $category->id }}" @selected(old('service_subcategory_id') == $subcategory->id)>{{ $subcategory->name }} - {{ $category->name }}</option>@endforeach @endforeach</select></div>
             <div class="sd-public-field full"><label for="subject">Request summary *</label><input id="subject" name="subject" value="{{ old('subject') }}" maxlength="180" required placeholder="Example: A question about the school activities schedule"></div>
             <div class="sd-public-field full"><label for="description">Message / details we should know *</label><textarea id="description" name="description" maxlength="10000" required placeholder="Describe your question or the help you need...">{{ old('description') }}</textarea></div>
             <div class="sd-public-field full"><label for="location_label">Related location (optional)</label><input id="location_label" name="location_label" value="{{ old('location_label') }}" maxlength="180" placeholder="Example: Building or room"></div>
@@ -25,4 +26,5 @@
         <button type="submit" class="sd-public-btn">Submit request</button>
     </form>
 </div>
+@include('service-desk._subcategory-script')
 @endsection

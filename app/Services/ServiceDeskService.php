@@ -6,6 +6,7 @@ use App\Models\ServiceCategory;
 use App\Models\ServiceDepartment;
 use App\Models\ServiceRoutingRule;
 use App\Models\ServiceRequest;
+use App\Models\ServiceSubcategory;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -24,7 +25,11 @@ interface ServiceDeskService
 
     public function updateCategory(User $actor, ServiceCategory $category, array $data): ServiceCategory;
 
+    public function createSubcategory(User $actor, array $data): ServiceSubcategory;
+
     public function saveRoutingRule(User $actor, array $data, ?ServiceRoutingRule $rule = null): ServiceRoutingRule;
+
+    public function saveRoutingRules(User $actor, array $data): void;
 
     public function deleteRoutingRule(User $actor, ServiceRoutingRule $rule): void;
 

@@ -20,8 +20,10 @@
                 <div class="sd-card-body">
                     <div class="sd-meta">
                         <div class="sd-meta-item"><small>Category</small><strong>{{ $serviceRequest->category?->name ?? '—' }}</strong></div>
+                        <div class="sd-meta-item"><small>Subcategory</small><strong>{{ $serviceRequest->subcategory?->name ?? '—' }}</strong></div>
                         <div class="sd-meta-item"><small>Department</small><strong>{{ $serviceRequest->department?->name ?? 'Not assigned' }}</strong></div>
                         <div class="sd-meta-item"><small>Requester</small><strong>{{ $serviceRequest->requester_name }}</strong></div>
+                        <div class="sd-meta-item"><small>Destination branch</small><strong>{{ $serviceRequest->branch?->name ?? 'Not specified' }}</strong></div>
                         <div class="sd-meta-item"><small>Location</small><strong>{{ $serviceRequest->location_label ?: ($serviceRequest->branch?->name ?? 'Not specified') }}</strong></div>
                         @if ($isStaff && $serviceRequest->requester_type === 'parent')
                             <div class="sd-meta-item"><small>Parent contact</small><strong>{{ $serviceRequest->requester_email ?: $serviceRequest->requester_phone }}</strong></div>
@@ -35,11 +37,15 @@
                     <div class="sd-help" style="margin-top:16px"><strong>Suggested priority:</strong> {{ ucfirst($serviceRequest->requested_priority) }}. Staff may adjust it after reviewing the impact of the request.</div>
                     @if ($serviceRequest->attachments->isNotEmpty())
                         <div style="margin-top:20px">
-                            <strong>Supporting photos</strong>
+                            <strong>Supporting files</strong>
                             <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:10px">
                                 @foreach ($serviceRequest->attachments as $attachment)
                                     <a href="{{ route('service-desk.requests.attachments.show', [$serviceRequest, $attachment]) }}" target="_blank" rel="noopener" style="display:block;width:130px;text-decoration:none">
-                                        <img src="{{ route('service-desk.requests.attachments.show', [$serviceRequest, $attachment]) }}" alt="{{ $attachment->original_name }}" loading="lazy" style="width:130px;height:100px;object-fit:cover;border:1px solid #e3eaf2;border-radius:10px">
+                                        @if (str_starts_with($attachment->mime_type, 'image/'))
+                                            <img src="{{ route('service-desk.requests.attachments.show', [$serviceRequest, $attachment]) }}" alt="{{ $attachment->original_name }}" loading="lazy" style="width:130px;height:100px;object-fit:cover;border:1px solid #e3eaf2;border-radius:10px">
+                                        @else
+                                            <span class="fa fa-file-pdf-o fa-3x" aria-hidden="true"></span>
+                                        @endif
                                         <span class="sd-muted" style="display:block;overflow-wrap:anywhere;margin-top:4px">{{ $attachment->original_name }}</span>
                                     </a>
                                 @endforeach

@@ -8,7 +8,7 @@
     @if (session('success'))<div class="sd-public-alert success">{{ session('success') }}</div>@endif
     <div class="sd-public-ticket">{{ $serviceRequest->ticket_number }}</div>
     <h2 style="font-size:19px;margin:17px 0 4px">{{ $serviceRequest->subject }}</h2>
-    <p style="margin:0;color:#65758b">{{ $serviceRequest->category?->name }} · Submitted {{ $serviceRequest->created_at->format('d M Y, H:i') }}</p>
+    <p style="margin:0;color:#65758b">{{ $serviceRequest->category?->name }} / {{ $serviceRequest->subcategory?->name }} · Submitted {{ $serviceRequest->created_at->format('d M Y, H:i') }}</p>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px"><span class="sd-public-status">{{ str_replace('_', ' ', $serviceRequest->status) }}</span>@if ($serviceRequest->department)<span class="sd-public-status">{{ $serviceRequest->department->name }}</span>@endif</div>
     <div class="sd-public-note"><strong>Information you submitted</strong><p style="white-space:pre-wrap;margin:8px 0 0">{{ $serviceRequest->description }}</p></div>
     <h3 style="font-size:15px;font-weight:800">Messages from the team</h3>

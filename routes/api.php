@@ -120,6 +120,7 @@ Route::name('api.')->group(function () {
         });
 
         Route::prefix('service-desk')->middleware(ResolveVisitorApiUser::class)->name('service-desk.')->group(function () {
+            Route::get('form-options', [ServiceDeskApiController::class, 'formOptions'])->name('form-options');
             Route::get('categories', [ServiceDeskApiController::class, 'categories'])->name('categories');
             Route::get('requests', [ServiceDeskApiController::class, 'index'])->name('requests.index');
             Route::post('requests', [ServiceDeskApiController::class, 'store'])->name('requests.store');

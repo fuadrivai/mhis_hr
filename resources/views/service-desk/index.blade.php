@@ -22,7 +22,7 @@
                     <tr>
                         <td><span class="sd-ticket">{{ $item->ticket_number }}</span></td>
                         <td><span class="sd-subject">{{ $item->subject }}</span><br><span class="sd-muted">Priority {{ $item->priority }}</span></td>
-                        <td>{{ $item->category?->name ?? '—' }}</td>
+                        <td>{{ $item->category?->name ?? '—' }} / {{ $item->subcategory?->name ?? '—' }}</td>
                         <td><span class="sd-pill {{ $item->status }}">{{ str_replace('_', ' ', ucfirst($item->status)) }}</span></td>
                         <td>{{ $item->created_at->format('d M Y') }}</td>
                         <td><a class="btn btn-xs btn-default" href="{{ route('service-desk.requests.show', $item) }}">Detail</a></td>
@@ -38,7 +38,7 @@
                 <div class="sd-mobile-item">
                     <div class="clearfix"><span class="sd-ticket">{{ $item->ticket_number }}</span><span class="sd-pill {{ $item->status }} pull-right">{{ str_replace('_', ' ', ucfirst($item->status)) }}</span></div>
                     <div class="sd-subject" style="margin:8px 0 3px">{{ $item->subject }}</div>
-                    <div class="sd-muted">{{ $item->category?->name }} · {{ $item->created_at->format('d M Y') }}</div>
+                    <div class="sd-muted">{{ $item->category?->name }} / {{ $item->subcategory?->name }} · {{ $item->created_at->format('d M Y') }}</div>
                     <a href="{{ route('service-desk.requests.show', $item) }}" class="btn btn-default btn-sm" style="margin-top:10px">View details</a>
                 </div>
             @empty

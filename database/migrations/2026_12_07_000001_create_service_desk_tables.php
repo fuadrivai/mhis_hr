@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -119,31 +118,6 @@ return new class extends Migration
             $table->index(['service_request_id', 'created_at']);
         });
 
-        $departmentId = DB::table('service_departments')->insertGetId([
-            'name' => 'General Queue',
-            'code' => 'GENERAL',
-            'is_active' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        foreach ([
-            ['Infrastructure', 'Network, internet, and building infrastructure support.', false],
-            ['Maintenance & General Affairs', 'Facilities, furniture, electrical, and maintenance requests.', false],
-            ['IT & System', 'Email, attendance, MHIS HUB, and other system support.', false],
-            ['Parent & Student Support', 'Questions and support requests from parents and guardians.', true],
-        ] as [$name, $description, $allowParent]) {
-            DB::table('service_categories')->insert([
-                'name' => $name,
-                'description' => $description,
-                'default_department_id' => $departmentId,
-                'allow_parent' => $allowParent,
-                'is_active' => true,
-                'sort_order' => DB::table('service_categories')->count() + 1,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-        }
     }
 
     public function down(): void

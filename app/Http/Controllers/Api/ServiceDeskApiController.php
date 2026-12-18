@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\ServiceRequest;
 use App\Models\ServiceDepartment;
 use App\Models\ServiceDepartmentMember;
@@ -23,6 +24,20 @@ class ServiceDeskApiController extends Controller
         return response()->json(['data' => $this->serviceDesk->categories()]);
     }
 
+    public function formOptions(Request $request)
+    {
+        $user = $request->user();
+        $employee = $user->employee;
+        abort_unless($employee && (bool) $employee->is_active, 403, 'An active employee profile is required.');
+
+        return response()->json(['data' => [
+            'categories' => $this->serviceDesk->categories(),
+            'branches' => Branch::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'default_branch_id' => $employee->employment?->branch_id,
+            'can_access_inbox' => $user->canAccessServiceDeskInbox(),
+        ]]);
+    }
+
     public function publicCategories()
     {
         return response()->json(['data' => $this->serviceDesk->categories('parent')]);
@@ -31,7 +46,7 @@ class ServiceDeskApiController extends Controller
     public function publicBranches()
     {
         return response()->json([
-            'data' => \App\Models\Branch::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'data' => Branch::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -46,6 +61,7 @@ class ServiceDeskApiController extends Controller
             'student_class' => ['nullable', 'string', 'max:100'],
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('is_active', true)],
             'service_category_id' => ['required', 'integer', 'exists:service_categories,id'],
+            'service_subcategory_id' => ['required', 'integer', Rule::exists('service_subcategories', 'id')->where('service_category_id', $request->input('service_category_id'))],
             'subject' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:10000'],
             'location_label' => ['nullable', 'string', 'max:180'],
@@ -132,12 +148,14 @@ class ServiceDeskApiController extends Controller
     {
         $data = $request->validate([
             'service_category_id' => ['required', 'integer', 'exists:service_categories,id'],
+            'service_subcategory_id' => ['required', 'integer', Rule::exists('service_subcategories', 'id')->where('service_category_id', $request->input('service_category_id'))],
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('is_active', true)],
             'subject' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:10000'],
             'location_label' => ['nullable', 'string', 'max:180'],
             'requested_priority' => ['required', 'in:low,medium,high,critical'],
             'attachments' => ['nullable', 'array'],
-            'attachments.*' => ['image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'attachments.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,gif', 'max:5120'],
         ]);
         $serviceRequest = $this->serviceDesk->createEmployeeRequest(
             $request->user(),
@@ -154,6 +172,7 @@ class ServiceDeskApiController extends Controller
         $isStaff = $this->serviceDesk->canManage($request->user(), $serviceRequest);
         $serviceRequest->load([
             'category',
+            'subcategory',
             'department',
             'assignedUser',
             'assignedUsers',
@@ -181,10 +200,14 @@ class ServiceDeskApiController extends Controller
         $storage = Storage::disk($attachment->disk);
         abort_unless($storage->exists($attachment->file_path), 404);
 
-        return response()->file($storage->path($attachment->file_path), [
+        $headers = [
             'Content-Type' => $attachment->mime_type,
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ];
+
+        return $attachment->mime_type === 'application/pdf'
+            ? response()->download($storage->path($attachment->file_path), $attachment->original_name, $headers)
+            : response()->file($storage->path($attachment->file_path), $headers);
     }
 
     public function status(Request $request, ServiceRequest $serviceRequest)
@@ -249,6 +272,7 @@ class ServiceDeskApiController extends Controller
             'subject' => $request->subject,
             'description' => $request->description,
             'category' => $request->category?->name,
+            'subcategory' => $request->subcategory?->name,
             'department' => $request->department?->name,
             'created_at' => $request->created_at,
             'updated_at' => $request->updated_at,

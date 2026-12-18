@@ -2,18 +2,38 @@
 
 @section('content-class')
     @include('service-desk._styles')
+    <link href="/plugins/datatables.net-bs/css/dataTables.bootstrap.min.css" rel="stylesheet">
+    <style>
+        .sd-wizard-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+        .sd-wizard-tabs .nav-link{height:100%;padding:14px;border:1px solid #e3eaf2;border-radius:12px;background:#fff;color:#40516a;font-weight:700}
+        .sd-wizard-tabs .nav-link.active{border-color:#2463eb;background:#edf3ff;color:#174fc5}
+        .sd-wizard-number{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-right:6px;border-radius:50%;background:#edf1f6}
+        .sd-wizard-tabs .active .sd-wizard-number{background:#2463eb;color:#fff}
+        .sd-wizard-actions{display:flex;justify-content:space-between;gap:12px;margin-bottom:18px}
+        @media(max-width:767px){.sd-wizard-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    </style>
 @endsection
 
 @section('content-child')
 <div class="col-md-12 sd-page">
-    @include('service-desk._navigation')
-    <div class="sd-hero"><div><h1>Service Desk Settings</h1><p>Manage service categories, destination departments, and staff handling the inbox.</p></div></div>
     @if (session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
     @if ($errors->any())<div class="alert alert-danger"><strong>Please review the information:</strong><ul style="margin:6px 0 0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
+    @php
+        $wizardSteps = ['departments' => 'Departments and staff', 'categories' => 'Categories', 'subcategories' => 'Subcategories', 'routing' => 'Routing rules'];
+        $requestedStep = request()->query('step');
+        $activeStep = is_string($requestedStep) && array_key_exists($requestedStep, $wizardSteps) ? $requestedStep : 'departments';
+    @endphp
+    <nav class="nav sd-wizard-tabs" id="settings-wizard-tabs" role="tablist" aria-label="Service Desk setup steps">
+        @foreach ($wizardSteps as $step => $label)
+            <a class="nav-link {{ $activeStep === $step ? 'active' : '' }}" id="settings-tab-{{ $step }}" href="{{ route('service-desk.settings', ['step' => $step]) }}" data-target="#settings-{{ $step }}" data-toggle="tab" data-wizard-step="{{ $step }}" role="tab" aria-controls="settings-{{ $step }}" aria-selected="{{ $activeStep === $step ? 'true' : 'false' }}"><span class="sd-wizard-number">{{ $loop->iteration }}</span> {{ $label }}</a>
+        @endforeach
+    </nav>
+    <div class="tab-content">
+    <section class="tab-pane {{ $activeStep === 'departments' ? 'active' : '' }}" id="settings-departments" role="tabpanel" aria-labelledby="settings-tab-departments">
     <div class="sd-card">
         <div class="sd-card-head">
-            <div><h2><i class="fa fa-sitemap"></i> Departments and staff</h2><span class="sd-muted">Teams that receive and handle requests.</span></div>
+            <div><h2><i class="fa fa-sitemap"></i> 1. Departments and staff</h2><span class="sd-muted">Teams that receive and handle requests.</span></div>
             <button type="button" class="btn sd-action" data-toggle="modal" data-target="#service-department-modal" id="add-service-department"><i class="fa fa-plus"></i> Add department</button>
         </div>
         <div class="sd-card-body">
@@ -100,45 +120,32 @@
             </div>
         </div>
     </div>
+    <div class="sd-wizard-actions"><span></span><a class="btn sd-action js-wizard-navigation" href="{{ route('service-desk.settings', ['step' => 'categories']) }}" data-wizard-step="categories">Next: Categories</a></div>
+    </section>
 
+    <section class="tab-pane {{ $activeStep === 'categories' ? 'active' : '' }}" id="settings-categories" role="tabpanel" aria-labelledby="settings-tab-categories">
     <div class="sd-card">
         <div class="sd-card-head">
-            <div><h2><i class="fa fa-tags"></i> Categories and routing</h2><span class="sd-muted">Manage request categories and the departments that handle them.</span></div>
-            <button type="button" class="btn sd-action" data-toggle="modal" data-target="#service-category-modal" id="add-service-category"><i class="fa fa-plus"></i> Add category</button>
+            @php($canCreateCategory = $departments->contains(fn ($department) => $department->is_active && $department->members->contains('is_active', true)))
+            <div><h2><i class="fa fa-tags"></i> 2. Categories</h2><span class="sd-muted">{{ $canCreateCategory ? 'Create master categories before adding subcategories.' : 'First add an active department and assign staff.' }}</span></div>
+            <button type="button" class="btn sd-action" data-toggle="modal" data-target="#service-category-modal" id="add-service-category" @disabled(! $canCreateCategory)><i class="fa fa-plus"></i> Add category</button>
         </div>
         <div class="sd-card-body">
             <div class="table-responsive">
                 <table class="table sd-table">
-                    <thead><tr><th>Category</th><th>Custom routing rules</th><th>Default department and settings</th></tr></thead>
+                    <thead><tr><th>Category</th><th>Description</th><th>Settings</th></tr></thead>
                     <tbody>
                     @forelse ($categories as $category)
-                        @php
-                            $categoryRoutingRules = $routingRules->where('service_category_id', $category->id);
-                        @endphp
                         <tr>
-                            <td>
-                                <strong>{{ $category->name }}</strong>
-                                @if ($category->parent)<div class="sd-muted">Subcategory of {{ $category->parent->name }}</div>@endif
-                            </td>
-                            <td>
-                                @forelse ($categoryRoutingRules as $rule)
-                                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-                                        <span>{{ $rule->branch?->name ?? 'All branches' }} · {{ $rule->organization?->name ?? 'All organizations' }} → {{ $rule->department?->name }}</span>
-                                        <form method="POST" action="{{ route('service-desk.settings.routing.destroy', $rule) }}" onsubmit="return confirm('Delete this routing rule?')">@csrf @method('DELETE')<button class="btn btn-xs btn-danger" type="submit">Delete</button></form>
-                                    </div>
-                                @empty
-                                    <span class="sd-muted">No custom routing rules</span>
-                                @endforelse
-                                <div><button type="button" class="btn btn-xs btn-default sd-secondary js-add-routing-rule" data-toggle="modal" data-target="#service-routing-modal" data-category-id="{{ $category->id }}">Add rule</button></div>
-                            </td>
+                            <td><strong>{{ $category->name }}</strong></td>
+                            <td>{{ $category->description }}</td>
                             <td style="min-width:300px">
                                 <form method="POST" action="{{ route('service-desk.settings.categories.update', $category) }}">
                                     @csrf @method('PUT')
-                                    <div class="sd-field"><label for="department-{{ $category->id }}">Default department</label><select class="form-control" id="department-{{ $category->id }}" name="default_department_id"><option value="">General Queue</option>@foreach ($departmentsForForm as $department)<option value="{{ $department->id }}" @selected($category->default_department_id === $department->id)>{{ $department->name }}</option>@endforeach</select></div>
                                     <div style="display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin-top:8px">
-                                        <div class="sd-field" style="width:82px"><label for="sort-{{ $category->id }}">Order</label><input class="form-control" id="sort-{{ $category->id }}" name="sort_order" type="number" min="0" max="65535" value="{{ $category->sort_order }}" required></div>
-                                        <label style="font-weight:600"><input type="checkbox" name="allow_parent" value="1" @checked($category->allow_parent)> Parents</label>
-                                        <label style="font-weight:600"><input type="checkbox" name="allow_employee" value="1" @checked($category->allow_employee)> Employees</label>
+                                        <div class="sd-field" style="width:82px"><label for="sort-{{ $category->id }}">Order</label><input class="form-control" id="sort-{{ $category->id }}" name="order" type="number" min="0" max="65535" value="{{ $category->order }}" required></div>
+                                        <label style="font-weight:600"><input type="checkbox" name="allow_parent" value="1" @checked($category->audience?->allow_parent)> Parents</label>
+                                        <label style="font-weight:600"><input type="checkbox" name="allow_employee" value="1" @checked($category->audience?->allow_employee)> Employees</label>
                                         <label style="font-weight:600"><input type="checkbox" name="is_active" value="1" @checked($category->is_active)> Active</label>
                                     </div>
                                     <button class="btn btn-default sd-secondary" type="submit" style="margin-top:8px">Save</button>
@@ -160,31 +167,19 @@
                 <form method="POST" action="{{ route('service-desk.settings.categories.store') }}">
                     @csrf
                     <div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;background:#f7f9fc;border-radius:16px 16px 0 0">
-                        <h4 class="modal-title" id="service-category-modal-title" style="margin:0"><i class="fa fa-tags"></i> Add category and routing</h4>
+                        <h4 class="modal-title" id="service-category-modal-title" style="margin:0"><i class="fa fa-tags"></i> Add category</h4>
                         <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="float:none;margin-left:16px"><span aria-hidden="true">&times;</span></button>
                     </div>
                     <div class="modal-body" style="padding:22px">
                         <h5 style="margin:0 0 14px;font-weight:700">Category details</h5>
                         <div class="sd-grid">
                             <div class="sd-field"><label for="category-name">Category name</label><input class="form-control" id="category-name" name="name" required maxlength="120" placeholder="Example: Email"></div>
-                            <div class="sd-field"><label for="parent_id">Parent category (optional)</label><select class="form-control" id="parent_id" name="parent_id"><option value="">Make this a top-level category</option>@foreach ($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select></div>
-                            <div class="sd-field"><label for="default_department_id">Default destination department</label><select class="form-control" id="default_department_id" name="default_department_id"><option value="">General Queue</option>@foreach ($departmentsForForm as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach</select></div>
                             <div class="sd-field"><label for="description">Short description</label><input class="form-control" id="description" name="description" maxlength="500" placeholder="Help with email issues"></div>
-                            <div class="sd-field"><label for="sort_order">Display order</label><input class="form-control" id="sort_order" name="sort_order" type="number" min="0" max="65535" value="0"></div>
+                            <div class="sd-field"><label for="sort_order">Display order</label><input class="form-control" id="sort_order" name="order" type="number" min="0" max="65535" value="0"></div>
                         </div>
                         <label style="display:block;margin:12px 0"><input type="checkbox" name="allow_parent" value="1"> Available to parents/guardians</label>
                         <input type="hidden" name="allow_employee" value="0">
                         <label style="display:block;margin:12px 0"><input type="checkbox" name="allow_employee" value="1" checked> Available to employees</label>
-
-                        <div style="margin-top:22px;padding-top:18px;border-top:1px solid #edf1f6">
-                            <h5 style="margin:0 0 6px;font-weight:700">Custom routing by branch (optional)</h5>
-                            <p class="sd-muted">Choose a destination department to add a custom rule. If a branch or organization is selected, the rule applies only to that scope.</p>
-                            <div class="sd-grid">
-                                <div class="sd-field"><label for="route-branch">Branch</label><select class="form-control" id="route-branch" name="route_branch_id"><option value="">All branches</option>@foreach ($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select></div>
-                                <div class="sd-field"><label for="route-organization">Organization</label><select class="form-control" id="route-organization" name="route_organization_id"><option value="">All organizations</option>@foreach ($organizations as $organization)<option value="{{ $organization->id }}">{{ $organization->name }}</option>@endforeach</select></div>
-                                <div class="sd-field"><label for="route-department">Custom routing destination department</label><select class="form-control" id="route-department" name="route_department_id"><option value="">No custom routing</option>@foreach ($departmentsForForm as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach</select></div>
-                            </div>
-                        </div>
 
                     </div>
                     <div class="modal-footer" style="border-top:1px solid #edf1f6">
@@ -195,11 +190,82 @@
             </div>
         </div>
     </div>
+    <div class="sd-wizard-actions"><a class="btn btn-default sd-secondary js-wizard-navigation" href="{{ route('service-desk.settings', ['step' => 'departments']) }}" data-wizard-step="departments">Previous</a><a class="btn sd-action js-wizard-navigation" href="{{ route('service-desk.settings', ['step' => 'subcategories']) }}" data-wizard-step="subcategories">Next: Subcategories</a></div>
+    </section>
+
+    <section class="tab-pane {{ $activeStep === 'subcategories' ? 'active' : '' }}" id="settings-subcategories" role="tabpanel" aria-labelledby="settings-tab-subcategories">
+    <div class="sd-card">
+        <div class="sd-card-head">
+            <div><h2>3. Subcategories</h2><span class="sd-muted">Choose the master category for each subcategory.</span></div>
+            <button type="button" class="btn sd-action" data-toggle="modal" data-target="#service-subcategory-modal">Add subcategory</button>
+        </div>
+        <div class="sd-card-body table-responsive">
+            <table class="table sd-table">
+                <thead><tr><th>Category</th><th>Subcategory</th><th>Order</th><th>Description</th></tr></thead>
+                <tbody>
+                    @forelse ($subcategories as $subcategory)
+                        <tr><td>{{ $subcategory->category?->name }}</td><td>{{ $subcategory->name }}</td><td>{{ $subcategory->order }}</td><td>{{ $subcategory->description }}</td></tr>
+                    @empty
+                        <tr><td colspan="4" class="text-center sd-muted">No subcategories yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="modal fade" id="service-subcategory-modal" tabindex="-1" role="dialog" aria-labelledby="service-subcategory-modal-title">
+        <div class="modal-dialog modal-lg" role="document"><div class="modal-content">
+            <form method="POST" action="{{ route('service-desk.settings.subcategories.store') }}">
+                @csrf
+                <div class="modal-header"><h4 id="service-subcategory-modal-title">Add subcategory</h4></div>
+                <div class="modal-body"><div class="sd-grid">
+                    <div class="sd-field"><label for="subcategory-category">Category</label><select class="form-control" id="subcategory-category" name="service_category_id" required><option value="">Select a category</option>@foreach ($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select></div>
+                    <div class="sd-field"><label for="subcategory-name">Name</label><input class="form-control" id="subcategory-name" name="name" maxlength="120" required></div>
+                    <div class="sd-field"><label for="subcategory-order">Order</label><input class="form-control" id="subcategory-order" name="order" type="number" min="0" max="65535" value="0"></div>
+                    <div class="sd-field"><label for="subcategory-description">Description</label><input class="form-control" id="subcategory-description" name="description" maxlength="500"></div>
+                </div></div>
+                <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button><button type="submit" class="btn sd-action">Add subcategory</button></div>
+            </form>
+        </div></div>
+    </div>
+    <div class="sd-wizard-actions"><a class="btn btn-default sd-secondary js-wizard-navigation" href="{{ route('service-desk.settings', ['step' => 'categories']) }}" data-wizard-step="categories">Previous</a><a class="btn sd-action js-wizard-navigation" href="{{ route('service-desk.settings', ['step' => 'routing']) }}" data-wizard-step="routing">Next: Routing rules</a></div>
+    </section>
+
+    <section class="tab-pane {{ $activeStep === 'routing' ? 'active' : '' }}" id="settings-routing" role="tabpanel" aria-labelledby="settings-tab-routing">
+    <div class="sd-card">
+        <div class="sd-card-head">
+            <div><h2>4. Routing rules</h2><span class="sd-muted">Set a destination department for one or more subcategories and a branch.</span></div>
+            <button type="button" class="btn sd-action" data-toggle="modal" data-target="#service-routing-modal">Add rule</button>
+        </div>
+        <div class="sd-card-body">
+            <div class="sd-grid" style="margin-bottom:16px">
+                <div class="sd-field"><label for="routing-search">Search</label><input class="form-control" id="routing-search" type="search" placeholder="Search routing rules"></div>
+                <div class="sd-field"><label for="routing-branch-filter">Branch</label><select class="form-control" id="routing-branch-filter"><option value="">All branches</option><option value="all">All-branch rules only</option>@foreach ($branches->merge($routingRules->pluck('branch')->filter())->unique('id')->sortBy('name') as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select></div>
+                <div class="sd-field"><label for="routing-department-filter">Department</label><select class="form-control" id="routing-department-filter"><option value="">All departments</option>@foreach ($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach</select></div>
+            </div>
+            <div class="table-responsive">
+            <table class="table sd-table" id="routing-rules-table">
+                <thead><tr><th>Category / subcategory</th><th>Branch</th><th>Organization</th><th>Department</th><th></th></tr></thead>
+                <tbody>
+                    @foreach ($routingRules as $rule)
+                        <tr data-branch-id="{{ $rule->branch_id ?? 'all' }}" data-department-id="{{ $rule->service_department_id }}">
+                            <td>{{ $rule->subcategory?->category?->name }} / {{ $rule->subcategory?->name }}</td>
+                            <td>{{ $rule->branch?->name ?? 'All branches' }}</td>
+                            <td>{{ $rule->organization?->name ?? 'All organizations' }}</td>
+                            <td>{{ $rule->department?->name }}</td>
+                            <td><form method="POST" action="{{ route('service-desk.settings.routing.destroy', $rule) }}" onsubmit="return confirm('Delete this routing rule?')">@csrf @method('DELETE')<button class="btn btn-xs btn-danger" type="submit">Delete</button></form></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            </div>
+        </div>
+    </div>
 
     <div class="modal fade" id="service-routing-modal" tabindex="-1" role="dialog" aria-labelledby="service-routing-modal-title">
         <div class="modal-dialog modal-lg" role="document">
             <div class="modal-content" style="border:0;border-radius:16px;overflow:visible">
-                <form method="POST" action="{{ route('service-desk.settings.routing.store') }}">
+                <form method="POST" action="{{ route('service-desk.settings.routing.store') }}" id="service-routing-form">
                     @csrf
                     <div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;background:#f7f9fc;border-radius:16px 16px 0 0">
                         <h4 class="modal-title" id="service-routing-modal-title" style="margin:0"><i class="fa fa-random"></i> Add routing rule</h4>
@@ -207,7 +273,7 @@
                     </div>
                     <div class="modal-body" style="padding:22px">
                         <div class="sd-grid">
-                            <div class="sd-field"><label for="existing-route-category">Category</label><select class="form-control" id="existing-route-category" name="service_category_id" required><option value="">Select a category</option>@foreach ($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select></div>
+                            <div class="sd-field"><label for="existing-route-subcategory">Subcategories</label><select class="form-control" id="existing-route-subcategory" name="service_subcategory_ids[]" multiple="multiple" required data-placeholder="Select one or more subcategories">@foreach ($subcategories as $subcategory)<option value="{{ $subcategory->id }}" @selected(is_array(old('service_subcategory_ids')) && in_array($subcategory->id, old('service_subcategory_ids')))>{{ $subcategory->category?->name }} / {{ $subcategory->name }}</option>@endforeach</select><small class="sd-muted">All selected subcategories use the same destination, branch, and organization. Matching existing rules will be updated.</small><small id="route-subcategory-error" class="text-danger" role="alert" hidden>Please select at least one subcategory.</small></div>
                             <div class="sd-field"><label for="existing-route-branch">Branch (optional)</label><select class="form-control" id="existing-route-branch" name="branch_id"><option value="">All branches</option>@foreach ($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select></div>
                             <div class="sd-field"><label for="existing-route-organization">Organization (optional)</label><select class="form-control" id="existing-route-organization" name="organization_id"><option value="">All organizations</option>@foreach ($organizations as $organization)<option value="{{ $organization->id }}">{{ $organization->name }}</option>@endforeach</select></div>
                             <div class="sd-field"><label for="existing-route-department">Destination department</label><select class="form-control" id="existing-route-department" name="service_department_id" required><option value="">Select a department</option>@foreach ($departmentsForForm as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach</select></div>
@@ -221,10 +287,15 @@
             </div>
         </div>
     </div>
+    <div class="sd-wizard-actions"><a class="btn btn-default sd-secondary js-wizard-navigation" href="{{ route('service-desk.settings', ['step' => 'subcategories']) }}" data-wizard-step="subcategories">Previous</a></div>
+    </section>
+    </div>
 </div>
 @endsection
 
 @section('content-script')
+    <script src="/plugins/datatables.net/js/jquery.dataTables.min.js"></script>
+    <script src="/plugins/datatables.net-bs/js/dataTables.bootstrap.min.js"></script>
     <script>
         if (window.jQuery) {
             jQuery(function ($) {
@@ -233,9 +304,39 @@
                 var createUrl = @json(route('service-desk.settings.departments.store'));
                 var $memberSelect = $('#department-member-select');
                 var $newDepartmentFields = $('#new-department-fields');
+                var $routeSelect = $('#existing-route-subcategory');
 
-                $('.js-add-routing-rule').on('click', function () {
-                    $('#existing-route-category').val($(this).data('category-id'));
+                $.fn.dataTable.ext.search.push(function (settings, data, index) {
+                    if (settings.nTable.id !== 'routing-rules-table') return true;
+                    var row = settings.aoData[index].nTr;
+                    var branch = $('#routing-branch-filter').val();
+                    var department = $('#routing-department-filter').val();
+                    return (!branch || row.getAttribute('data-branch-id') === branch)
+                        && (!department || row.getAttribute('data-department-id') === department);
+                });
+                var routingTable = $('#routing-rules-table').DataTable({
+                    dom: 'rtip',
+                    pageLength: 10,
+                    order: [],
+                    columnDefs: [{ targets: 4, orderable: false, searchable: false }],
+                    language: { emptyTable: 'No routing rules yet.' }
+                });
+                $('#settings-wizard-tabs a[data-toggle="tab"]').on('shown.bs.tab', function () {
+                    var step = $(this).data('wizard-step');
+                    var url = new URL(window.location.href);
+                    url.searchParams.set('step', step);
+                    window.history.replaceState(null, '', url.toString());
+                    if (step === 'routing') routingTable.columns.adjust();
+                });
+                $('.js-wizard-navigation').on('click', function (event) {
+                    event.preventDefault();
+                    $('#settings-tab-' + $(this).data('wizard-step')).tab('show');
+                });
+                $('#routing-search').on('input', function () {
+                    routingTable.search(this.value).draw();
+                });
+                $('#routing-branch-filter, #routing-department-filter').on('change', function () {
+                    routingTable.draw();
                 });
 
                 if ($.fn.select2) {
@@ -244,6 +345,23 @@
                         placeholder: $memberSelect.data('placeholder'),
                         closeOnSelect: false,
                         dropdownParent: $modal
+                    });
+                    $routeSelect.select2({
+                        width: '100%',
+                        placeholder: $routeSelect.data('placeholder'),
+                        closeOnSelect: false,
+                        dropdownParent: $('#service-routing-modal')
+                    }).prop('required', false);
+                    $routeSelect.on('change', function () {
+                        $('#route-subcategory-error').prop('hidden', true);
+                    });
+                    $('#service-routing-form').on('submit', function (event) {
+                        var selectedSubcategories = $routeSelect.val();
+                        if (!selectedSubcategories || !selectedSubcategories.length) {
+                            event.preventDefault();
+                            $('#route-subcategory-error').prop('hidden', false);
+                            $routeSelect.select2('open');
+                        }
                     });
                 }
 

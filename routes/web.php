@@ -143,6 +143,10 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
         Route::post('track/{token}/comments', [ServiceDeskController::class, 'parentComment'])->middleware('throttle:10,1')->name('comments.store');
     });
 
+    Route::prefix('service-desk')->name('service-desk.')->group(function () {
+        Route::get('api-docs', [ServiceDeskController::class, 'apiDocumentation'])->name('api-docs');
+        Route::get('api-docs/openapi.json', [ServiceDeskController::class, 'apiSpecification'])->name('api-docs.specification');
+    });
 
     Route::group(['middleware' => 'auth'], function () {
         Route::post('/logout', [AuthController::class, 'logout']);
@@ -729,13 +733,12 @@ Route::group(['middleware' => 'prevent-back-history'], function () {
         });
         Route::prefix('service-desk')->name('service-desk.')->group(function () {
             Route::get('/', [ServiceDeskController::class, 'index'])->name('index');
-            Route::get('api-docs', [ServiceDeskController::class, 'apiDocumentation'])->name('api-docs');
-            Route::get('api-docs/openapi.json', [ServiceDeskController::class, 'apiSpecification'])->name('api-docs.specification');
             Route::get('settings', [ServiceDeskController::class, 'settings'])->name('settings');
             Route::post('settings/departments', [ServiceDeskController::class, 'storeDepartment'])->name('settings.departments.store');
             Route::post('settings/departments/{department}/members', [ServiceDeskController::class, 'saveDepartmentMembers'])->whereNumber('department')->name('settings.members.store');
             Route::post('settings/categories', [ServiceDeskController::class, 'storeCategory'])->name('settings.categories.store');
             Route::put('settings/categories/{category}', [ServiceDeskController::class, 'updateCategory'])->whereNumber('category')->name('settings.categories.update');
+            Route::post('settings/subcategories', [ServiceDeskController::class, 'storeSubcategory'])->name('settings.subcategories.store');
             Route::post('settings/routing', [ServiceDeskController::class, 'storeRoutingRule'])->name('settings.routing.store');
             Route::delete('settings/routing/{rule}', [ServiceDeskController::class, 'deleteRoutingRule'])->whereNumber('rule')->name('settings.routing.destroy');
             Route::get('requests/create', [ServiceDeskController::class, 'create'])->name('requests.create');

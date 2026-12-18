@@ -65,10 +65,25 @@
         }
       }
     },
+    "/api/service-desk/form-options": {
+      "get": {
+        "tags": ["Employee"],
+        "summary": "Get mobile form options and inbox access",
+        "description": "Requires an active employee profile. Returns employee-enabled categories with subcategories, active destination branches, the employee's employment branch ID, and whether the user may access the staff inbox. If default_branch_id is null or not in branches, prompt the employee to select an active branch.",
+        "security": [{ "SessionAuthorization": [] }],
+        "responses": {
+          "200": { "description": "Mobile form options", "content": { "application/json": { "schema": {
+            "type": "object", "properties": { "data": { "$ref": "#/components/schemas/EmployeeFormOptions" } }
+          } } } },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
     "/api/service-desk/categories": {
       "get": {
         "tags": ["Employee"],
         "summary": "List active categories available to employees",
+        "description": "Each category includes a subcategories array. Select both the category and its subcategory for request creation.",
         "security": [{ "SessionAuthorization": [] }],
         "responses": {
           "200": { "$ref": "#/components/responses/Categories" },
@@ -91,7 +106,7 @@
       "post": {
         "tags": ["Employee"],
         "summary": "Create an employee request",
-        "description": "Requires an active employee profile and an active employee-enabled category. Use multipart/form-data with attachments[] for image uploads; JSON can be used without attachments.",
+        "description": "Requires an active employee profile, employee-enabled category, its subcategory, and a matching subcategory routing rule. Send requested_priority=medium for the Normal default. Optional branch_id selects an active destination branch; otherwise the employment branch is used, or remains unset if no employment branch exists. Use form-options to display the default and active branches. Organization-specific routing still uses the employee's organization. Use multipart/form-data and repeat attachments[] for each PDF or image; JSON can be used without attachments.",
         "security": [{ "SessionAuthorization": [] }],
         "requestBody": {
           "required": true,
@@ -133,7 +148,7 @@
           { "name": "attachment", "in": "path", "required": true, "schema": { "type": "integer" }, "description": "Attachment ID from request detail." }
         ],
         "responses": {
-          "200": { "description": "Image bytes with the stored MIME type.", "content": { "image/*": { "schema": { "type": "string", "format": "binary" } } } },
+          "200": { "description": "File bytes with the stored MIME type. PDFs are returned as downloads.", "content": { "image/*": { "schema": { "type": "string", "format": "binary" } }, "application/pdf": { "schema": { "type": "string", "format": "binary" } } } },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" }
         }
@@ -250,7 +265,7 @@
       "get": {
         "tags": ["Service Desk Staff"],
         "summary": "List active requests in the staff inbox",
-        "description": "Admin sees all departments; other staff see their active departments. Sorted by priority then oldest first. Paginated, 20 per page.",
+        "description": "Admin sees all departments; other staff see requests in departments where they have an active membership, not only requests assigned to them. Only open, in_progress, on_hold, and reopened requests are included. Sorted by priority then oldest first. Paginated, 20 per page. Other employees receive 403.",
         "security": [{ "SessionAuthorization": [] }],
         "parameters": [{ "$ref": "#/components/parameters/Page" }],
         "responses": { "200": { "$ref": "#/components/responses/RequestPage" }, "403": { "$ref": "#/components/responses/Forbidden" } }
@@ -319,7 +334,7 @@
       "post": {
         "tags": ["Service Desk Staff"],
         "summary": "Transfer or assign a request",
-        "description": "Requires management permission for the current department or admin. A reason is required when changing departments. Assigned users must be active members of the destination department. When assigned_user_ids is present it takes precedence over assigned_user_id; an empty array clears assignments.",
+        "description": "Requires an active membership in the request's current department or admin. A reason is required when changing departments. Assigned users must be active members of the destination department. When assigned_user_ids is present it takes precedence over assigned_user_id; an empty array clears assignments. After a transfer the actor may lose access to the request and should refresh the inbox.",
         "security": [{ "SessionAuthorization": [] }],
         "parameters": [{ "$ref": "#/components/parameters/RequestId" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": {
@@ -370,6 +385,12 @@
       "TrackingToken": { "name": "token", "in": "path", "required": true, "description": "Secret token returned on parent request creation.", "schema": { "type": "string" } }
     },
     "schemas": {
+      "EmployeeFormOptions": { "type": "object", "properties": {
+        "categories": { "type": "array", "items": { "$ref": "#/components/schemas/Category" } },
+        "branches": { "type": "array", "items": { "$ref": "#/components/schemas/IdName" } },
+        "default_branch_id": { "type": "integer", "nullable": true, "description": "Employment branch ID; may be absent from the active branches list." },
+        "can_access_inbox": { "type": "boolean", "description": "Whether the user is an admin or active Service Desk department member." }
+      } },
       "Priority": { "type": "string", "enum": ["low", "medium", "high", "critical"], "example": "medium" },
       "Status": { "type": "string", "enum": ["open", "in_progress", "on_hold", "resolved", "closed", "cancelled", "reopened"], "example": "open" },
       "IdName": { "type": "object", "properties": { "id": { "type": "integer", "example": 1 }, "name": { "type": "string", "example": "Support" } } },
@@ -378,25 +399,33 @@
       } },
       "Category": {
         "type": "object",
-        "description": "Category model. The parent relation may be null; other model fields are also returned.",
+        "description": "Category with available subcategories.",
         "properties": {
           "id": { "type": "integer", "example": 1 },
           "name": { "type": "string", "example": "IT Support" },
           "description": { "type": "string", "nullable": true },
-          "parent_id": { "type": "integer", "nullable": true },
-          "default_department_id": { "type": "integer", "nullable": true },
-          "allow_parent": { "type": "boolean" },
-          "allow_employee": { "type": "boolean" },
           "is_active": { "type": "boolean" },
-          "sort_order": { "type": "integer" },
-          "parent": { "type": "object", "nullable": true }
+          "order": { "type": "integer" },
+          "subcategories": { "type": "array", "items": { "$ref": "#/components/schemas/Subcategory" } }
+        }
+      },
+      "Subcategory": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "example": 1 },
+          "service_category_id": { "type": "integer", "example": 1 },
+          "name": { "type": "string", "example": "MHIS Portal" },
+          "order": { "type": "integer" },
+          "description": { "type": "string", "nullable": true }
         }
       },
       "EmployeeCreate": {
         "type": "object",
-        "required": ["service_category_id", "subject", "description", "requested_priority"],
+        "required": ["service_category_id", "service_subcategory_id", "subject", "description", "requested_priority"],
         "properties": {
-          "service_category_id": { "type": "integer", "example": 1 },
+          "service_category_id": { "type": "integer", "description": "Master category ID.", "example": 1 },
+          "service_subcategory_id": { "type": "integer", "description": "ID of a subcategory belonging to the selected category; routing uses this ID.", "example": 1 },
+          "branch_id": { "type": "integer", "nullable": true, "description": "Active destination branch ID; defaults to the employee's employment branch.", "example": 1 },
           "subject": { "type": "string", "maxLength": 180, "example": "Cannot access email" },
           "description": { "type": "string", "maxLength": 10000, "example": "Please help me access my email." },
           "requested_priority": { "$ref": "#/components/schemas/Priority" },
@@ -407,13 +436,13 @@
         "allOf": [
           { "$ref": "#/components/schemas/EmployeeCreate" },
           { "type": "object", "properties": {
-            "attachments[]": { "type": "array", "description": "Images: jpg, jpeg, png, webp, gif; at most 5 MB each.", "items": { "type": "string", "format": "binary" } }
+            "attachments[]": { "type": "array", "description": "Files: PDF, JPG, JPEG, PNG, WEBP, GIF; at most 5 MB per file. Repeat the attachments[] field for each file.", "items": { "type": "string", "format": "binary" } }
           } }
         ]
       },
       "ParentCreate": {
         "type": "object",
-        "required": ["requester_name", "branch_id", "service_category_id", "subject", "description"],
+        "required": ["requester_name", "branch_id", "service_category_id", "service_subcategory_id", "subject", "description"],
         "description": "At least one of requester_email or requester_phone is required. The server defaults parent priority to medium.",
         "properties": {
           "portal_username": { "type": "string", "nullable": true, "maxLength": 150, "example": "parent-example" },
@@ -424,6 +453,7 @@
           "student_class": { "type": "string", "nullable": true, "maxLength": 100 },
           "branch_id": { "type": "integer", "example": 1 },
           "service_category_id": { "type": "integer", "example": 1 },
+          "service_subcategory_id": { "type": "integer", "example": 1 },
           "subject": { "type": "string", "maxLength": 180, "example": "Question about school" },
           "description": { "type": "string", "maxLength": 10000, "example": "Please help with my question." },
           "location_label": { "type": "string", "nullable": true, "maxLength": 180 }
@@ -437,13 +467,18 @@
           "ticket_number": { "type": "string", "example": "SD-2026-000001" },
           "requester_type": { "type": "string", "enum": ["employee", "parent"] },
           "service_category_id": { "type": "integer" },
+          "service_subcategory_id": { "type": "integer" },
           "service_department_id": { "type": "integer", "nullable": true },
+          "branch_id": { "type": "integer", "nullable": true },
+          "organization_id": { "type": "integer", "nullable": true },
           "subject": { "type": "string" },
           "description": { "type": "string" },
           "requested_priority": { "$ref": "#/components/schemas/Priority" },
           "priority": { "$ref": "#/components/schemas/Priority" },
+          "priority_verified": { "type": "boolean" },
           "status": { "$ref": "#/components/schemas/Status" },
           "category": { "$ref": "#/components/schemas/Category" },
+          "subcategory": { "$ref": "#/components/schemas/Subcategory" },
           "department": { "type": "object", "nullable": true, "description": "Department model." },
           "assigned_users": { "type": "array", "items": { "type": "object" }, "description": "Loaded on detail and staff update responses." },
           "comments": { "type": "array", "items": { "type": "object" }, "description": "Loaded on detail." },
@@ -460,7 +495,8 @@
       "ParentSummary": { "type": "object", "properties": {
         "id": { "type": "integer" }, "ticket_number": { "type": "string" }, "status": { "$ref": "#/components/schemas/Status" },
         "priority": { "$ref": "#/components/schemas/Priority" }, "subject": { "type": "string" },
-        "service_category_id": { "type": "integer" }, "service_department_id": { "type": "integer", "nullable": true },
+        "service_category_id": { "type": "integer" }, "service_subcategory_id": { "type": "integer" }, "service_department_id": { "type": "integer", "nullable": true },
+        "subcategory": { "$ref": "#/components/schemas/IdName" },
         "category": { "$ref": "#/components/schemas/IdName" }, "department": { "type": "object", "nullable": true, "properties": {
           "id": { "type": "integer" }, "name": { "type": "string" }
         } }, "created_at": { "type": "string", "format": "date-time" }, "updated_at": { "type": "string", "format": "date-time" }
@@ -468,7 +504,7 @@
       "ParentDetail": { "type": "object", "properties": {
         "ticket_number": { "type": "string", "example": "SD-2026-000001" }, "status": { "$ref": "#/components/schemas/Status" },
         "priority": { "$ref": "#/components/schemas/Priority" }, "subject": { "type": "string" }, "description": { "type": "string" },
-        "category": { "type": "string", "nullable": true }, "department": { "type": "string", "nullable": true },
+        "category": { "type": "string", "nullable": true }, "subcategory": { "type": "string", "nullable": true }, "department": { "type": "string", "nullable": true },
         "created_at": { "type": "string", "format": "date-time" }, "updated_at": { "type": "string", "format": "date-time" },
         "comments": { "type": "array", "items": { "type": "object", "properties": {
           "author": { "type": "string" }, "message": { "type": "string" }, "created_at": { "type": "string", "format": "date-time" }

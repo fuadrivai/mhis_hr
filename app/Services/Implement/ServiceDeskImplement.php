@@ -10,6 +10,7 @@ use App\Models\ServiceRequestAssignment;
 use App\Models\ServiceRequestComment;
 use App\Models\ServiceRequestHistory;
 use App\Models\ServiceRoutingRule;
+use App\Models\ServiceSubcategory;
 use App\Models\User;
 use App\Services\ServiceDeskService;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class ServiceDeskImplement implements ServiceDeskService
@@ -26,14 +28,14 @@ class ServiceDeskImplement implements ServiceDeskService
     {
         $query = ServiceCategory::query()
             ->where('is_active', true)
-            ->with('parent')
-            ->orderBy('sort_order')
+            ->with('subcategories')
+            ->orderBy('order')
             ->orderBy('name');
 
         if ($requesterType === 'parent') {
-            $query->where('allow_parent', true);
+            $query->whereHas('audience', fn ($query) => $query->where('allow_parent', true));
         } elseif ($requesterType === 'employee') {
-            $query->where('allow_employee', true);
+            $query->whereHas('audience', fn ($query) => $query->where('allow_employee', true));
         }
 
         return $query->get();
@@ -52,9 +54,10 @@ class ServiceDeskImplement implements ServiceDeskService
                 ])
                 ->orderBy('name')
                 ->get(),
-            'categories' => ServiceCategory::query()->with(['parent', 'defaultDepartment'])->orderBy('sort_order')->orderBy('name')->get(),
+            'categories' => ServiceCategory::query()->with(['audience', 'subcategories'])->orderBy('order')->orderBy('name')->get(),
+            'subcategories' => ServiceSubcategory::query()->with('category')->orderBy('order')->orderBy('name')->get(),
             'routingRules' => ServiceRoutingRule::query()
-                ->with(['category:id,name', 'department:id,name', 'branch:id,name', 'organization:id,name'])
+                ->with(['subcategory.category', 'department:id,name', 'branch:id,name', 'organization:id,name'])
                 ->latest()
                 ->get(),
         ];
@@ -98,50 +101,62 @@ class ServiceDeskImplement implements ServiceDeskService
     {
         abort_unless($this->isAdministrator($actor), 403);
 
-        return DB::transaction(function () use ($actor, $data) {
+        if (! ServiceDepartment::where('is_active', true)
+            ->whereHas('members', fn ($query) => $query->where('is_active', true))
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'setup' => 'Add an active department and assign staff before creating categories.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($data) {
             $category = ServiceCategory::create([
                 'name' => $data['name'],
                 'description' => $data['description'] ?? null,
-                'default_department_id' => $data['default_department_id'] ?? null,
-                'parent_id' => $data['parent_id'] ?? null,
+                'is_active' => true,
+                'order' => (int) ($data['order'] ?? 0),
+            ]);
+            $category->audience()->create([
                 'allow_parent' => (bool) ($data['allow_parent'] ?? false),
                 'allow_employee' => (bool) ($data['allow_employee'] ?? true),
-                'is_active' => true,
-                'sort_order' => (int) ($data['sort_order'] ?? 0),
             ]);
-
-            if (!empty($data['route_department_id'])) {
-                $this->saveRoutingRule($actor, [
-                    'service_category_id' => $category->id,
-                    'branch_id' => $data['route_branch_id'] ?? null,
-                    'organization_id' => $data['route_organization_id'] ?? null,
-                    'service_department_id' => $data['route_department_id'],
-                ]);
-            }
-
-            return $category->load(['parent', 'defaultDepartment']);
+            return $category->load('audience');
         });
     }
 
     public function updateCategory(User $actor, ServiceCategory $category, array $data): ServiceCategory
     {
         abort_unless($this->isAdministrator($actor), 403);
-        $category->update([
-            'default_department_id' => $data['default_department_id'] ?? null,
-            'allow_parent' => (bool) ($data['allow_parent'] ?? false),
-            'allow_employee' => (bool) ($data['allow_employee'] ?? false),
-            'is_active' => (bool) ($data['is_active'] ?? false),
-            'sort_order' => (int) ($data['sort_order'] ?? $category->sort_order),
-        ]);
+        return DB::transaction(function () use ($category, $data) {
+            $category->update([
+                'is_active' => (bool) ($data['is_active'] ?? false),
+                'order' => (int) ($data['order'] ?? $category->order),
+            ]);
+            $category->audience()->updateOrCreate([], [
+                'allow_parent' => (bool) ($data['allow_parent'] ?? false),
+                'allow_employee' => (bool) ($data['allow_employee'] ?? false),
+            ]);
+            return $category->fresh('audience');
+        });
+    }
 
-        return $category->fresh();
+    public function createSubcategory(User $actor, array $data): ServiceSubcategory
+    {
+        abort_unless($this->isAdministrator($actor), 403);
+
+        return ServiceSubcategory::create([
+            'service_category_id' => $data['service_category_id'],
+            'name' => $data['name'],
+            'description' => $data['description'] ?? null,
+            'order' => (int) ($data['order'] ?? 0),
+        ]);
     }
 
     public function saveRoutingRule(User $actor, array $data, ?ServiceRoutingRule $rule = null): ServiceRoutingRule
     {
         abort_unless($this->isAdministrator($actor), 403);
         $attributes = [
-            'service_category_id' => (int) $data['service_category_id'],
+            'service_subcategory_id' => (int) $data['service_subcategory_id'],
             'branch_id' => $data['branch_id'] ?? null,
             'organization_id' => $data['organization_id'] ?? null,
         ];
@@ -150,10 +165,21 @@ class ServiceDeskImplement implements ServiceDeskService
         if ($rule) {
             $rule->update(array_merge($attributes, $values));
 
-            return $rule->fresh(['category', 'department', 'branch', 'organization']);
+            return $rule->fresh(['subcategory', 'department', 'branch', 'organization']);
         }
 
         return ServiceRoutingRule::updateOrCreate($attributes, $values);
+    }
+
+    public function saveRoutingRules(User $actor, array $data): void
+    {
+        abort_unless($this->isAdministrator($actor), 403);
+
+        DB::transaction(function () use ($actor, $data) {
+            foreach ($data['service_subcategory_ids'] as $subcategoryId) {
+                $this->saveRoutingRule($actor, array_merge($data, ['service_subcategory_id' => $subcategoryId]));
+            }
+        });
     }
 
     public function deleteRoutingRule(User $actor, ServiceRoutingRule $rule): void
@@ -186,16 +212,17 @@ class ServiceDeskImplement implements ServiceDeskService
 
         $category = ServiceCategory::query()
             ->where('is_active', true)
-            ->where('allow_employee', true)
+            ->whereHas('audience', fn ($query) => $query->where('allow_employee', true))
             ->findOrFail((int) $data['service_category_id']);
+        $subcategory = $category->subcategories()->findOrFail((int) $data['service_subcategory_id']);
 
-        $branchId = $employee->employment?->branch_id;
+        $branchId = $data['branch_id'] ?? $employee->employment?->branch_id;
         $organizationId = $employee->employment?->organization_id;
 
         $storedPaths = [];
 
         try {
-            return DB::transaction(function () use ($user, $employee, $category, $branchId, $organizationId, $data, $attachments, &$storedPaths) {
+            return DB::transaction(function () use ($user, $employee, $category, $subcategory, $branchId, $organizationId, $data, $attachments, &$storedPaths) {
                 $serviceRequest = $this->createRequest([
                     'requester_type' => 'employee',
                     'requester_user_id' => $user->id,
@@ -205,6 +232,7 @@ class ServiceDeskImplement implements ServiceDeskService
                     'branch_id' => $branchId,
                     'organization_id' => $organizationId,
                     'service_category_id' => $category->id,
+                    'service_subcategory_id' => $subcategory->id,
                     'subject' => $data['subject'],
                     'description' => $data['description'],
                     'location_label' => $data['location_label'] ?? null,
@@ -229,8 +257,9 @@ class ServiceDeskImplement implements ServiceDeskService
     {
         $category = ServiceCategory::query()
             ->where('is_active', true)
-            ->where('allow_parent', true)
+            ->whereHas('audience', fn ($query) => $query->where('allow_parent', true))
             ->findOrFail((int) $data['service_category_id']);
+        $subcategory = $category->subcategories()->findOrFail((int) $data['service_subcategory_id']);
         $trackingToken = Str::random(48);
 
         $request = $this->createRequest([
@@ -243,6 +272,7 @@ class ServiceDeskImplement implements ServiceDeskService
             'student_class' => $data['student_class'] ?? null,
             'branch_id' => (int) $data['branch_id'],
             'service_category_id' => $category->id,
+            'service_subcategory_id' => $subcategory->id,
             'subject' => $data['subject'],
             'description' => $data['description'],
             'location_label' => $data['location_label'] ?? null,
@@ -257,7 +287,7 @@ class ServiceDeskImplement implements ServiceDeskService
     public function myRequestsQuery(User $user): Builder
     {
         return ServiceRequest::query()
-            ->with(['category', 'department'])
+            ->with(['category', 'subcategory', 'department'])
             ->where('requester_user_id', $user->id)
             ->latest();
     }
@@ -265,7 +295,7 @@ class ServiceDeskImplement implements ServiceDeskService
     public function inboxQuery(User $user): Builder
     {
         $query = ServiceRequest::query()
-            ->with(['category', 'department', 'assignedUser', 'assignedUsers', 'requester'])
+            ->with(['category', 'subcategory', 'department', 'assignedUser', 'assignedUsers', 'requester', 'branch'])
             ->whereIn('status', ['open', 'in_progress', 'on_hold', 'reopened'])
             ->orderByRaw("CASE priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END")
             ->orderBy('created_at');
@@ -453,6 +483,7 @@ class ServiceDeskImplement implements ServiceDeskService
 
         return $request->load([
             'category:id,name',
+            'subcategory:id,name',
             'department:id,name',
             'comments' => fn ($query) => $query->select('id', 'service_request_id', 'author_type', 'author_name', 'body', 'created_at')
                 ->where('is_internal', false)
@@ -469,16 +500,15 @@ class ServiceDeskImplement implements ServiceDeskService
             ->where('requester_type', 'parent')
             ->where('portal_username', $portalUsername)
             ->whereIn('tracking_token_hash', array_map(fn ($token) => hash('sha256', $token), $trackingTokens))
-            ->with(['category:id,name', 'department:id,name'])
+            ->with(['category:id,name', 'subcategory:id,name', 'department:id,name'])
             ->latest()
-            ->get(['id', 'ticket_number', 'status', 'priority', 'subject', 'service_category_id', 'service_department_id', 'created_at', 'updated_at']);
+            ->get(['id', 'ticket_number', 'status', 'priority', 'subject', 'service_category_id', 'service_subcategory_id', 'service_department_id', 'created_at', 'updated_at']);
     }
 
     private function createRequest(array $data, ?User $actor = null): ServiceRequest
     {
         return DB::transaction(function () use ($data, $actor) {
-            $category = ServiceCategory::findOrFail($data['service_category_id']);
-            $departmentId = $this->resolveDepartment($category, $data['branch_id'] ?? null, $data['organization_id'] ?? null);
+            $departmentId = $this->resolveDepartment((int) $data['service_subcategory_id'], $data['branch_id'] ?? null, $data['organization_id'] ?? null);
             $request = ServiceRequest::create(array_merge($data, [
                 'service_department_id' => $departmentId,
                 'status' => 'open',
@@ -494,14 +524,14 @@ class ServiceDeskImplement implements ServiceDeskService
             ]);
             $this->recordHistory($request, $actor, 'request_created', null, $request->ticket_number);
 
-            return $request->fresh(['category', 'department']);
+            return $request->fresh(['category', 'subcategory', 'department']);
         });
     }
 
-    private function resolveDepartment(ServiceCategory $category, ?int $branchId, ?int $organizationId): ?int
+    private function resolveDepartment(int $subcategoryId, ?int $branchId, ?int $organizationId): int
     {
         $rule = DB::table('service_routing_rules')
-            ->where('service_category_id', $category->id)
+            ->where('service_subcategory_id', $subcategoryId)
             ->where(function ($query) use ($branchId) {
                 $query->whereNull('branch_id');
                 if ($branchId) {
@@ -518,9 +548,11 @@ class ServiceDeskImplement implements ServiceDeskService
             ->orderByRaw('(organization_id IS NOT NULL) DESC')
             ->first();
 
-        return $rule?->service_department_id
-            ?? $category->default_department_id
-            ?? ServiceDepartment::query()->where('code', 'GENERAL')->value('id');
+        if (!$rule || !ServiceDepartment::query()->whereKey($rule->service_department_id)->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['service_subcategory_id' => 'No active destination is configured for this subcategory and branch.']);
+        }
+
+        return $rule->service_department_id;
     }
 
     private function validateAssignment(?int $departmentId, array $userIds): void

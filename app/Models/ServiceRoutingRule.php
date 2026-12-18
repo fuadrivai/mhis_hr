@@ -8,9 +8,9 @@ class ServiceRoutingRule extends Model
 {
     protected $guarded = ['id'];
 
-    public function category()
+    public function subcategory()
     {
-        return $this->belongsTo(ServiceCategory::class, 'service_category_id');
+        return $this->belongsTo(ServiceSubcategory::class, 'service_subcategory_id');
     }
 
     public function department()

@@ -38,6 +38,11 @@ class ServiceRequest extends Model
         return $this->belongsTo(ServiceCategory::class, 'service_category_id');
     }
 
+    public function subcategory()
+    {
+        return $this->belongsTo(ServiceSubcategory::class, 'service_subcategory_id');
+    }
+
     public function department()
     {
         return $this->belongsTo(ServiceDepartment::class, 'service_department_id');

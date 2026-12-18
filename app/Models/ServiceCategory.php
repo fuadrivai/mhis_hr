@@ -8,19 +8,17 @@ class ServiceCategory extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = [
-        'allow_parent' => 'boolean',
-        'allow_employee' => 'boolean',
-        'is_active' => 'boolean',
-    ];
+    public $timestamps = false;
 
-    public function parent()
+    protected $casts = ['is_active' => 'boolean'];
+
+    public function subcategories()
     {
-        return $this->belongsTo(self::class, 'parent_id');
+        return $this->hasMany(ServiceSubcategory::class)->orderBy('order')->orderBy('name');
     }
 
-    public function defaultDepartment()
+    public function audience()
     {
-        return $this->belongsTo(ServiceDepartment::class, 'default_department_id');
+        return $this->hasOne(ServiceCategoryAudience::class);
     }
 }
