@@ -185,6 +185,9 @@ class ServiceDeskApiController extends Controller
 
         if (!$isStaff) {
             $serviceRequest->makeHidden(['tracking_token_hash', 'requester_email', 'requester_phone', 'student_name', 'student_class']);
+            $serviceRequest->histories->each(function ($history) {
+                $history->makeHidden(['note', 'user_id']);
+            });
         } else {
             $serviceRequest->makeHidden(['tracking_token_hash']);
         }

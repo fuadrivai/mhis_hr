@@ -119,11 +119,38 @@
                 <div class="sd-card-head"><h2><i class="fa fa-history"></i> History</h2></div>
                 <div class="sd-card-body">
                     <div class="sd-history">
-                        @forelse ($serviceRequest->histories as $history)
-                            <div class="sd-history-item"><strong>{{ ucfirst(str_replace('_', ' ', $history->event)) }}</strong><div class="sd-muted">{{ $history->created_at->format('d M Y, H:i') }}</div>
-                                @if ($isStaff && ($history->from_value || $history->to_value))<div class="sd-muted">{{ $history->from_value ?: '—' }} → {{ $history->to_value ?: '—' }}</div>@endif
-                                @if ($isStaff && $history->note)<div class="sd-muted">{{ $history->note }}</div>@endif
-                            </div>
+                        @php
+                            $historyTimeline = collect();
+                            foreach ($serviceRequest->histories as $history) {
+                                $historyTimeline->push(['at' => $history->created_at, 'type' => 'history', 'item' => $history]);
+                            }
+                            foreach ($serviceRequest->comments as $comment) {
+                                $historyTimeline->push(['at' => $comment->created_at, 'type' => 'comment', 'item' => $comment]);
+                            }
+                            $historyTimeline = $historyTimeline->sortByDesc(fn ($entry) => $entry['at'])->values();
+                        @endphp
+                        @forelse ($historyTimeline as $entry)
+                            @if ($entry['type'] === 'comment')
+                                @php($comment = $entry['item'])
+                                <div class="sd-history-item" id="history-comment-{{ $comment->id }}">
+                                    <strong>Comment{{ $comment->is_internal ? ' — Internal note' : '' }}</strong>
+                                    <div class="sd-muted">{{ $comment->created_at->format('d M Y, H:i') }}</div>
+                                    <div class="sd-muted">{{ $comment->author_name }}</div>
+                                    <div>{{ $comment->body }}</div>
+                                </div>
+                            @else
+                                @php($history = $entry['item'])
+                                <div class="sd-history-item">
+                                    <strong>{{ ucfirst(str_replace('_', ' ', $history->event)) }}</strong>
+                                    <div class="sd-muted">{{ $history->created_at->format('d M Y, H:i') }}</div>
+                                    @if ($history->event === 'status_changed' && ($history->from_value || $history->to_value))
+                                        <div class="sd-muted">{{ \App\Models\ServiceRequest::STATUSES[$history->from_value] ?? ($history->from_value ?: '—') }} → {{ \App\Models\ServiceRequest::STATUSES[$history->to_value] ?? ($history->to_value ?: '—') }}</div>
+                                    @elseif ($isStaff && ($history->from_value || $history->to_value))
+                                        <div class="sd-muted">{{ $history->from_value ?: '—' }} → {{ $history->to_value ?: '—' }}</div>
+                                    @endif
+                                    @if ($isStaff && $history->note)<div class="sd-muted">{{ $history->note }}</div>@endif
+                                </div>
+                            @endif
                         @empty
                             <span class="sd-muted">No other activity yet.</span>
                         @endforelse

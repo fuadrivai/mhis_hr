@@ -401,8 +401,24 @@ class ServiceDeskPhase1Test extends TestCase
         $this->assertSame($bintaro, $ticket->branch_id);
         $this->assertSame($organization, $ticket->organization_id);
         $this->assertSame($department->id, $ticket->service_department_id);
+        $staff = User::create(['name' => 'Status Staff', 'email' => 'status-staff@example.test']);
+        $department->members()->create(['user_id' => $staff->id, 'role' => 'staff', 'is_active' => true]);
+        $ticket = app(ServiceDeskService::class)->changeStatus($ticket, $staff, 'in_progress', 'Internal status note');
+        $ticket = app(ServiceDeskService::class)->changeStatus($ticket, $staff, 'on_hold');
+        app(ServiceDeskService::class)->addStaffComment($ticket, $staff, 'Public history comment.', false);
+        app(ServiceDeskService::class)->addStaffComment($ticket, $staff, 'Private history note.', true);
         $this->actingAs($user)->get(route('service-desk.requests.show', $ticket))
-            ->assertOk()->assertSee('Destination branch')->assertSee('Bintaro')->assertSee('Room 201');
+            ->assertOk()->assertSee('Destination branch')->assertSee('Bintaro')->assertSee('Room 201')
+            ->assertSee('Open → In Progress')->assertSee('In Progress → On Hold')
+            ->assertSee('Public history comment.')
+            ->assertSee('history-comment-', false)
+            ->assertDontSee('Internal status note')
+            ->assertDontSee('Private history note.');
+        $this->actingAs($staff)->get(route('service-desk.requests.show', $ticket))
+            ->assertOk()->assertSee('Open → In Progress')->assertSee('Internal status note')
+            ->assertSee('Public history comment.')
+            ->assertSee('Private history note.')
+            ->assertSee('Comment — Internal note');
     }
 
     public function test_mobile_employee_can_choose_an_active_destination_or_use_employment_branch(): void
@@ -725,6 +741,46 @@ class ServiceDeskPhase1Test extends TestCase
         ServiceRequest::whereKey($id)->update(['status' => 'resolved']);
         $this->getJson('/api/service-desk/inbox', $destinationHeaders)->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/service-desk/requests', $requesterHeaders)->assertOk()->assertJsonPath('data.0.id', $id);
+    }
+
+    public function test_mobile_request_detail_status_history_is_sanitized_by_viewer_type(): void
+    {
+        $requester = User::create(['name' => 'History Requester', 'email' => 'mobile-history-requester@example.test']);
+        $staff = User::create(['name' => 'History Staff', 'email' => 'mobile-history-staff@example.test']);
+        Employee::create(['user_id' => $requester->id, 'is_active' => true]);
+        Employee::create(['user_id' => $staff->id, 'is_active' => true]);
+        DB::table('sessions')->insert([
+            ['user_id' => $requester->id, 'token' => 'bearer history-requester'],
+            ['user_id' => $staff->id, 'token' => 'bearer history-staff'],
+        ]);
+        $department = ServiceDepartment::firstOrFail();
+        $department->members()->create(['user_id' => $staff->id, 'role' => 'staff', 'is_active' => true]);
+        $category = ServiceCategory::where('name', 'IT & System')->firstOrFail();
+
+        $created = $this->postJson('/api/service-desk/requests', [
+            'service_category_id' => $category->id,
+            'service_subcategory_id' => $category->subcategories()->firstOrFail()->id,
+            'subject' => 'History mobile request',
+            'description' => 'Check history visibility.',
+            'requested_priority' => 'medium',
+        ], ['Authorization' => 'bearer history-requester'])->assertCreated();
+        $id = $created->json('data.id');
+        $serviceRequest = ServiceRequest::findOrFail($id);
+        app(ServiceDeskService::class)->changeStatus($serviceRequest, $staff, 'in_progress', 'Internal status reason');
+
+        $requesterDetail = $this->getJson('/api/service-desk/requests/'.$id, ['Authorization' => 'bearer history-requester'])
+            ->assertOk()->assertJsonFragment(['event' => 'status_changed', 'from_value' => 'open', 'to_value' => 'in_progress']);
+        $requesterHistories = collect($requesterDetail->json('data.histories'));
+        $this->assertFalse($requesterHistories->contains(fn ($history) => array_key_exists('note', $history)));
+        $this->assertFalse($requesterHistories->contains(fn ($history) => array_key_exists('user_id', $history)));
+
+        $this->getJson('/api/service-desk/requests/'.$id, ['Authorization' => 'bearer history-staff'])
+            ->assertOk()->assertJsonFragment([
+                'event' => 'status_changed',
+                'from_value' => 'open',
+                'to_value' => 'in_progress',
+                'note' => 'Internal status reason',
+            ]);
     }
 
     public function test_parent_form_menu_is_hidden_from_regular_users_but_remains_available_to_admins(): void

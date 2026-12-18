@@ -461,7 +461,7 @@
       },
       "ServiceRequest": {
         "type": "object",
-        "description": "Representative fields; the server also returns other request model attributes. Detail loads comments, attachments and histories. Staff may see additional fields and internal comments.",
+        "description": "Representative fields; detail loads comments, attachments and histories. Requesters receive status/transfer/priority/request-created history fields but staff-only history note and user_id are hidden. Staff/admin receive staff-visible history notes.",
         "properties": {
           "id": { "type": "integer", "example": 1 },
           "ticket_number": { "type": "string", "example": "SD-2026-000001" },
@@ -482,7 +482,7 @@
           "department": { "type": "object", "nullable": true, "description": "Department model." },
           "assigned_users": { "type": "array", "items": { "type": "object" }, "description": "Loaded on detail and staff update responses." },
           "comments": { "type": "array", "items": { "type": "object" }, "description": "Loaded on detail." },
-          "histories": { "type": "array", "items": { "type": "object" }, "description": "Loaded on detail." },
+          "histories": { "type": "array", "items": { "$ref": "#/components/schemas/RequestHistory" }, "description": "Loaded on detail; note and user_id are hidden from requesters." },
           "attachments": { "type": "array", "items": { "$ref": "#/components/schemas/Attachment" }, "description": "Loaded on creation and detail." },
           "created_at": { "type": "string", "format": "date-time" },
           "updated_at": { "type": "string", "format": "date-time" }
@@ -491,6 +491,16 @@
       "Attachment": { "type": "object", "properties": {
         "id": { "type": "integer" }, "service_request_id": { "type": "integer" }, "original_name": { "type": "string" },
         "mime_type": { "type": "string" }, "file_size": { "type": "integer", "description": "Bytes." }
+      } },
+      "RequestHistory": { "type": "object", "properties": {
+        "id": { "type": "integer" },
+        "service_request_id": { "type": "integer" },
+        "event": { "type": "string", "example": "status_changed" },
+        "from_value": { "type": "string", "nullable": true },
+        "to_value": { "type": "string", "nullable": true },
+        "note": { "type": "string", "nullable": true, "description": "Visible to staff/admin only." },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
       } },
       "ParentSummary": { "type": "object", "properties": {
         "id": { "type": "integer" }, "ticket_number": { "type": "string" }, "status": { "$ref": "#/components/schemas/Status" },
